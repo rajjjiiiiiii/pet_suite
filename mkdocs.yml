@@ -72,6 +72,7 @@ nav:
       - Input / output: api/io.md
       - Preprocessing: api/preprocessing.md
       - Registration: api/registration.md
+      - Partial-volume correction: api/pvc.md
       - Segmentation: api/segmentation.md
       - Quantification: api/quant.md
       - Quality control: api/qc.md

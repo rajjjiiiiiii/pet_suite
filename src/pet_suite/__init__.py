@@ -10,11 +10,13 @@ pet_suite.preprocessing  — frame timing and averaging, decay correction,
                             motion correction, smoothing to a common resolution
 pet_suite.registration   — PET-to-MR coregistration, template registration,
                             labels and atlases onto the PET grid
+pet_suite.pvc            — partial-volume correction (GTM, Müller-Gärtner, RBV,
+                            iterative Yang)
 pet_suite.segmentation   — label images on the PET grid, reference regions
 pet_suite.quant          — quantification (SUV, SUVR, regional tables, z-scores)
 pet_suite.qc             — QC overlays and HTML reports
 
-More subpackages (partial-volume correction, kinetic modelling, oncology)
+More subpackages (kinetic modelling, oncology)
 arrive in later releases; see PLAN.md.
 
 Top-level convenience names
@@ -94,6 +96,14 @@ _EXPORTS: dict[str, list[str | tuple[str, str]]] = {
     "pet_suite.preprocessing.smoothing": [
         "smooth_to_resolution",
     ],
+    "pet_suite.pvc.gtm": [
+        "gtm",
+    ],
+    "pet_suite.pvc.voxelwise": [
+        "iterative_yang",
+        "muller_gartner",
+        "rbv",
+    ],
     "pet_suite.registration.registration": [
         "apply_transforms",
         "coregister",
@@ -110,7 +120,7 @@ for _mod, _names in _EXPORTS.items():
 del _mod, _names, _entry, _public, _attr
 
 _SUBPACKAGES = frozenset(
-    {"core", "io", "preprocessing", "qc", "quant", "registration", "segmentation"}
+    {"core", "io", "preprocessing", "qc", "pvc", "quant", "registration", "segmentation"}
 )
 
 

@@ -275,6 +275,22 @@ def test_regional_table_written(tmp_path, phantom):
     assert side["Units"] == "unitless" and side["Provenance"]["Step"].endswith("regional_table")
 
 
+def test_regional_table_ignores_saved_nans(tmp_path, phantom):
+    """NaN voxels of a saved map stay NaN on reading (ANTs alone reads them as 0)."""
+    from pet_suite.core.io import load_image
+
+    data = load_image(phantom["pet"])
+    lab = load_image(phantom["labels"])
+    cortex = lab == 3
+    half = cortex & (np.cumsum(cortex.ravel()).reshape(cortex.shape) % 2 == 0)
+    data[half] = np.nan
+    path = save_nifti(data, tmp_path / "nan_pet.nii.gz", geometry=GEOM)
+    t = regional_table(path, phantom["labels"])["table"].set_index("labels")
+    row = t.loc["3"]
+    assert row["mean"] == pytest.approx(np.nanmean(data[cortex]))
+    assert row["min"] > 0
+
+
 # ── z-scores ────────────────────────────────────────────────────────────────
 
 
