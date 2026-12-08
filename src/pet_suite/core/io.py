@@ -153,6 +153,33 @@ def load_sidecar(image_path: str | Path) -> dict[str, Any]:
     return json.loads(p.read_text())
 
 
+def _restore_nans(arr: np.ndarray, path: str | Path) -> np.ndarray:
+    """
+    Put back the NaNs that ``ants.image_read`` turns into 0.
+
+    ANTs writes NaN faithfully but reads it back as 0, so a NaN-masked map
+    (z-scores, Müller-Gärtner) would come back with zeros that count in
+    regional statistics.  For floating-point files the NaN positions are read
+    again with nibabel, whose voxel order is the same as ANTs'.
+    """
+    if not np.issubdtype(arr.dtype, np.floating):
+        return arr
+    import nibabel as nib
+
+    try:
+        img = nib.load(str(path))
+    except Exception:  # not a format nibabel reads: nothing to restore
+        return arr
+    if not np.issubdtype(img.get_data_dtype(), np.floating):
+        return arr
+    nans = np.isnan(np.asanyarray(img.dataobj))
+    if nans.shape != arr.shape or not nans.any():
+        return arr
+    arr = np.array(arr, copy=True)
+    arr[nans] = np.nan
+    return arr
+
+
 def load_image(
     image: str | Path | np.ndarray,
     *,
@@ -181,6 +208,7 @@ def load_image(
     arr = img.numpy()
     if dtype is not None:
         arr = arr.astype(dtype, copy=False)
+    arr = _restore_nans(arr, image)
     if with_geometry:
         return arr, ImageGeometry.from_ants(img)
     return arr
@@ -206,6 +234,7 @@ def load_ants(
     arr = img.numpy()
     if dtype is not None:
         arr = arr.astype(dtype, copy=False)
+    arr = _restore_nans(arr, path)
     spacing = tuple(float(x) for x in img.spacing[:n])
     origin = PlacedOrigin(img.origin[:n], np.asarray(img.direction, dtype=float)[:n, :n])
     return img, arr, spacing, origin

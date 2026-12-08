@@ -13,9 +13,9 @@ body mass, body surface area) and SUVR against reference regions, builds
 regional tables and z-scores against a normal database, and writes QC figures
 and HTML reports.  It corrects inter-frame motion, smooths to a common
 resolution, coregisters PET to the subject's MRI and registers to templates,
-so FreeSurfer labels and atlases can be brought onto the PET grid.
-Partial-volume correction, kinetic modelling and oncology metrics follow; see
-[PLAN.md](PLAN.md).
+so FreeSurfer labels and atlases can be brought onto the PET grid, and
+corrects partial-volume effects (GTM, Müller-Gärtner, RBV, iterative Yang).
+Kinetic modelling and oncology metrics follow; see [PLAN.md](PLAN.md).
 Managed with [uv](https://docs.astral.sh/uv/) for reproducible environments.
 
 Documentation: [rajjjiiiiiii.github.io/pet_suite](https://rajjjiiiiiii.github.io/pet_suite/).
@@ -94,6 +94,7 @@ pet_suite/
   preprocessing/   frames (frame timing, averaging), decay (decay correction),
                    motion (inter-frame motion correction), smoothing (common resolution)
   registration/    PET-to-MRI coregistration, template registration, applying transforms
+  pvc/             gtm (regional GTM), voxelwise (Müller-Gärtner, RBV, iterative Yang)
   segmentation/    labels (label images on the PET grid, reference regions, label tables)
   quant/
     static/        suv (SUVbw, SUL, SUVbsa), suvr, regional (tables), zscore
@@ -114,6 +115,8 @@ pet_suite/
 | `preprocessing.motion` | `correct_motion`: rigid frame realignment, motion table with framewise displacement |
 | `preprocessing.smoothing` | `smooth_to_resolution`: Gaussian smoothing to a common effective FWHM |
 | `registration` | `coregister` (PET to T1w), `register_to_template`, `apply_transforms`, `labels_to_pet` |
+| `pvc.gtm` | `gtm`: geometric transfer matrix, corrected regional values with recovery and condition number |
+| `pvc.voxelwise` | `muller_gartner`, `rbv`, `iterative_yang`: voxel-wise partial-volume correction |
 | `quant.static.suv` | `compute_suv`: SUVbw, SUL (Janmahasatian or James LBM), SUVbsa (Du Bois) |
 | `segmentation.labels` | Label images on the PET grid (`labels_to_grid`), named FreeSurfer reference regions, erosion in mm, BIDS/FreeSurfer label tables |
 | `quant.static.suvr` | `compute_suvr`: SUVR against a named region, label ids or a mask, with a QC overlay |
@@ -125,8 +128,8 @@ Top-level names load lazily: `from pet_suite import average_frames` works, and
 `import pet_suite` does not import ANTs until a function needs it.
 
 **Command line:** `pet-suite dicom`, `frames`, `decay`, `suv`, `suvr`,
-`regions`, `motion`, `smooth`, `coreg`, `template`, `warp`, `labels2pet` and
-`run`;
+`regions`, `motion`, `smooth`, `coreg`, `template`, `warp`, `labels2pet`,
+`pvc` and `run`;
 `pet-suite <subcommand> --help` for each.  A typical static scan:
 
 ```bash
@@ -380,6 +383,41 @@ Results repeat exactly when ANTs runs single-threaded
 (`ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=1`); with several threads, transforms
 can differ slightly between runs.
 
+### Partial-volume correction
+
+The scanner's point-spread function (PSF) mixes activity between nearby
+regions: small or thin hot regions (cortex, hippocampus) read low, and cold
+ones next to hot ones read high.  `pet_suite.pvc` (`pet-suite pvc`) corrects
+this with a label image on the PET grid that covers every region with
+activity (label 0, everything unlabelled, is a region too) and a Gaussian PSF
+(FWHM in mm; by default `EffectiveResolutionFWHM_mm` from the sidecar, as
+written by `smooth_to_resolution`).  The PSF model treats the outside of the
+image as zero.
+
+- **GTM** (Rousset 1998): with $B$ the PSF blur, observed regional means are
+  $t_i = \sum_j W_{ij} c_j$, $W_{ij}$ = mean over region $i$ of
+  $B(\mathrm{mask}_j)$; solving gives corrected regional values $c$.  The
+  table (`…_desc-GTM_regions.tsv`) lists observed, corrected and recovery
+  (observed / corrected) per label; the sidecar records the condition number
+  of $W$ (large: small or similar regions amplify noise).
+- **Müller-Gärtner** (1992): grey-matter voxels only,
+  $(I - \sum_{j \notin GM} c_j B(\mathrm{mask}_j)) / B(GM)$, with the
+  non-grey-matter values $c_j$ from GTM; NaN outside grey matter and where
+  $B(GM)$ < `min_gm` (default 0.1).  Grey matter defaults to FreeSurfer cortex
+  (3, 42 and aparc 1000–2999).
+- **RBV** (Thomas 2011): $I \cdot S / B(S)$ with $S$ the piecewise-constant
+  image of GTM values; corrects every region and keeps within-region detail.
+- **Iterative Yang** (Erlandsson 2012): RBV with $S$ from the regional means of
+  the current estimate, repeated (`iterations`, default 10); no matrix
+  inversion, slower to converge for small regions.
+
+On the synthetic phantoms (blurred with the modelled PSF) GTM, RBV and
+Müller-Gärtner with uniform grey matter recover the true values to numerical
+precision.  On real data the results depend on the PSF value and on the
+labels: labels at PET resolution model region boundaries coarsely, and a
+wrong FWHM biases small regions (too small under-corrects, too large
+over-corrects).  Correction amplifies noise.
+
 ### Label images and reference regions
 
 Measurements happen on the PET grid.  A label image (FreeSurfer `aseg`, an
@@ -557,7 +595,10 @@ Exact versions are pinned in `uv.lock`.
   `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=1` when that matters.
 - Smoothing FWHMs are along the voxel axes; for oblique images with
   anisotropic resolution these are not the scanner axes.
-- No partial-volume correction or kinetic models yet.
+- No kinetic models yet.
+- Partial-volume correction works on the PET grid with a stationary Gaussian
+  PSF and 3-D images; no higher-resolution label grid, no spatially varying
+  PSF, no Richardson-Lucy deconvolution, no dynamic (4-D) GTM yet.
 - No Centiloid or CenTauR conversion.
 - QC slices follow the voxel grid; oblique images are not reoriented.
 - DICOM: enhanced multi-frame PET objects and unevenly spaced slices are not
@@ -598,6 +639,17 @@ Exact versions are pinned in `uv.lock`.
 - Avants B.B. et al. *Symmetric diffeomorphic image registration with
   cross-correlation: evaluating automated labeling of elderly and
   neurodegenerative brain.* Med Image Anal 12(1), 26–41 (2008).
+- Rousset O.G., Ma Y., Evans A.C. *Correction for partial volume effects in
+  PET: principle and validation.* J Nucl Med 39(5), 904–911 (1998).
+- Müller-Gärtner H.W. et al. *Measurement of radiotracer concentration in
+  brain gray matter using positron emission tomography: MRI-based correction
+  for partial volume effects.* J Cereb Blood Flow Metab 12(4), 571–583 (1992).
+- Thomas B.A. et al. *The importance of appropriate partial volume correction
+  for PET quantification in Alzheimer's disease.* Eur J Nucl Med Mol Imaging
+  38, 1104–1119 (2011).
+- Erlandsson K. et al. *A review of partial volume correction techniques for
+  emission tomography and their applications in neurology, cardiology and
+  oncology.* Phys Med Biol 57(21), R119–R159 (2012).
 - Mattes D. et al. *PET-CT image registration in the chest using free-form
   deformations.* IEEE Trans Med Imaging 22(1), 120–128 (2003).
 - DICOM PS3.3, C.8.9.4 *PET Image Module* (Units, DecayCorrection,

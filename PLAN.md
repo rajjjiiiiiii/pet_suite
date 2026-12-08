@@ -42,7 +42,7 @@ GAAIN methods if and when needed, and the two may be reconciled later.
   git dependency would tie the two release cycles.  Small validated helpers
   (`rigid_parameters`, `framewise_displacement`) are copied, as the core was.
 - Anatomical labels come from FreeSurfer or atlases, not from mri_suite.
-  Tissue segmentation for PVC (phase 4) is decided then.
+  PVC (phase 4) uses these labels as its tissue model (no own segmentation).
 - Later, if both stabilise, factor the shared core into a third package
   (`neuroimg-core`). Not in scope now.
 
@@ -145,7 +145,7 @@ changed, then a release-notes PR and a `vX.Y.Z` tag.
 
 ## 6. Status
 
-Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 done (v0.3.0): labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR). Phase 3 done (v0.4.0): motion correction, smoothing to a common resolution, PET-to-T1w coregistration, template registration, labels and atlases onto the PET grid. Next: phase 4, partial-volume correction.
+Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 done (v0.3.0): labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR). Phase 3 done (v0.4.0): motion correction, smoothing to a common resolution, PET-to-T1w coregistration, template registration, labels and atlases onto the PET grid. Phase 4 (v0.5.0, in review): GTM, Müller-Gärtner, RBV and iterative Yang on label images with a Gaussian PSF; Richardson-Lucy deconvolution and dynamic GTM deferred. Next: phase 5, kinetic modelling.
 
 Phase 0 was: scaffold the repo by copying mri_suite's tooling and core, renaming,
 and getting `uv sync --locked --extra dev && uv run pytest` and
