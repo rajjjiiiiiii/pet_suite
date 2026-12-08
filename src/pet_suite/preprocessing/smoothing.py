@@ -62,13 +62,20 @@ def kernel_fwhm(
 
 
 def gaussian_smooth(
-    data: np.ndarray, fwhm_mm: float | Sequence[float], spacing: Sequence[float]
+    data: np.ndarray,
+    fwhm_mm: float | Sequence[float],
+    spacing: Sequence[float],
+    *,
+    mode: str = "nearest",
 ) -> np.ndarray:
     """
     Gaussian smoothing with a kernel given as FWHM in mm along the voxel axes.
 
     A 4-D array is smoothed frame by frame (no smoothing over time).
     Non-finite voxels are left out of the weighted average and stay non-finite.
+    ``mode`` is scipy's edge handling: ``"nearest"`` (default) repeats edge
+    voxels; ``"constant"`` treats the outside as zero, which conserves the
+    total of a mask (used as the PSF model in partial-volume correction).
     """
     from scipy.ndimage import gaussian_filter
 
@@ -84,10 +91,10 @@ def gaussian_smooth(
 
     finite = np.isfinite(data)
     if finite.all():
-        return gaussian_filter(data, sigma, mode="nearest").astype(np.float32)
+        return gaussian_filter(data, sigma, mode=mode).astype(np.float32)
     filled = np.where(finite, data, 0.0)
-    num = gaussian_filter(filled, sigma, mode="nearest")
-    den = gaussian_filter(finite.astype(np.float32), sigma, mode="nearest")
+    num = gaussian_filter(filled, sigma, mode=mode)
+    den = gaussian_filter(finite.astype(np.float32), sigma, mode=mode)
     with np.errstate(invalid="ignore", divide="ignore"):
         out = num / den
     out[~finite] = np.nan

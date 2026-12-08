@@ -17,6 +17,7 @@ Subcommands
   template Register a T1w (or PET) image to a template
   warp     Apply a chain of transforms to an image
   labels2pet  Bring T1w-space labels or a template atlas onto the PET grid
+  pvc      Partial-volume correction (GTM, Muller-Gartner, RBV, iterative Yang)
   run      Run a YAML pipeline over a cohort (see ``pet_suite.pipeline``)
 """
 
@@ -358,6 +359,43 @@ def _add_labels2pet(sub, parent):
     return p
 
 
+def _add_pvc(sub, parent):
+    p = sub.add_parser(
+        "pvc",
+        parents=[parent],
+        help="Partial-volume correction (GTM, Muller-Gartner, RBV, iterative Yang).",
+        description=(
+            "Correct a 3-D PET image for partial-volume effects with a label image on "
+            "the PET grid (every region with activity labelled; label 0 is the "
+            "background region) and a Gaussian PSF.  gtm writes a regional table; "
+            "mg, rbv and iy write images."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  pet-suite pvc suvr.nii.gz aparc+aseg_petgrid.nii.gz --fwhm 8 "
+            "--label-table FreeSurferColorLUT.txt\n"
+            "  pet-suite pvc suvr.nii.gz aseg_petgrid.nii.gz --method rbv --fwhm 5 5 6"
+        ),
+    )
+    p.add_argument("input", help="3-D PET image.")
+    p.add_argument("labels", help="Label image on the PET grid.")
+    p.add_argument("--method", choices=["gtm", "mg", "rbv", "iy"], default="gtm")
+    p.add_argument(
+        "--fwhm",
+        type=float,
+        nargs="+",
+        help="PSF FWHM, mm (1 or 3 values; default: EffectiveResolutionFWHM_mm in the sidecar).",
+    )
+    p.add_argument("--label-table", help="Names for the GTM table (dseg.tsv or FreeSurfer LUT).")
+    p.add_argument(
+        "--gm", nargs="+", default=["cortex"], help="MG grey matter: 'cortex' or label ids."
+    )
+    p.add_argument("--min-gm", type=float, default=0.1, help="MG: smallest blurred GM fraction.")
+    p.add_argument("--iterations", type=int, default=10, help="Iterative Yang iterations.")
+    return p
+
+
 def _add_run(sub):
     p = sub.add_parser(
         "run",
@@ -419,6 +457,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_template(sub, parent)
     _add_warp(sub, parent)
     _add_labels2pet(sub, parent)
+    _add_pvc(sub, parent)
     _add_run(sub)
     return parser
 
@@ -651,6 +690,41 @@ def _run_labels2pet(args: argparse.Namespace) -> None:
     print(f"  output: {res['path']}")
 
 
+def _run_pvc(args: argparse.Namespace) -> None:
+    import importlib
+
+    fwhm = None if args.fwhm is None else (args.fwhm[0] if len(args.fwhm) == 1 else args.fwhm)
+    if args.method == "gtm":
+        gtm = importlib.import_module("pet_suite.pvc.gtm")
+        res = gtm.gtm(
+            args.input, args.labels, args.outdir, fwhm_mm=fwhm, label_table=args.label_table
+        )
+        cols = ["region", "label", "n_voxels", "observed", "corrected", "recovery"]
+        print(res["table"][cols].to_string(index=False, float_format="%.4g"))
+        print(f"  GTM condition number: {res['condition']:.3g}")
+        print(f"  output: {res['path']}")
+        return
+    vw = importlib.import_module("pet_suite.pvc.voxelwise")
+    if args.method == "mg":
+        gm = (
+            args.gm[0]
+            if len(args.gm) == 1 and not args.gm[0].isdigit()
+            else [int(g) for g in args.gm]
+        )
+        res = vw.muller_gartner(
+            args.input, args.labels, args.outdir, fwhm_mm=fwhm, gm=gm, min_gm=args.min_gm
+        )
+    elif args.method == "rbv":
+        res = vw.rbv(args.input, args.labels, args.outdir, fwhm_mm=fwhm)
+    else:
+        res = vw.iterative_yang(
+            args.input, args.labels, args.outdir, fwhm_mm=fwhm, iterations=args.iterations
+        )
+        print(f"  last relative change of regional means: {res['change'][-1]:.2e}")
+    _print_stats(args.method.upper(), res["image"])
+    print(f"  output: {res['path']}")
+
+
 def _run_pipeline(args: argparse.Namespace) -> None:
     import logging
 
@@ -692,6 +766,7 @@ _HANDLERS = {
     "template": _run_template,
     "warp": _run_warp,
     "labels2pet": _run_labels2pet,
+    "pvc": _run_pvc,
     "run": _run_pipeline,
 }
 
