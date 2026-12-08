@@ -15,6 +15,27 @@ listed here.
 
 ## [Unreleased]
 
+Partial-volume correction.
+
+### Fixes that change existing results (please read first)
+- **NaN voxels in saved images were read back as 0.** `ants.image_read`
+  turns NaN into 0, so `load_image` / `load_ants` returned zeros where a
+  saved map had NaN (for example a z-map outside its mask, or a control image
+  with missing voxels).  Regional tables of such maps counted those voxels as
+  zeros, and normal databases counted them as values.  NaNs are now restored
+  from the file.  Results change only for inputs that contain NaN.
+
+### Added
+- `pet_suite.pvc.gtm.gtm` (`pet-suite pvc`): geometric transfer matrix
+  correction of regional values, with recovery per region and the condition
+  number of the matrix; background (label 0) is a region by default.
+- `pet_suite.pvc.voxelwise` (`pet-suite pvc --method mg|rbv|iy`):
+  Müller-Gärtner grey-matter correction (non-grey-matter values from GTM),
+  region-based voxel-wise correction (RBV) and iterative Yang.
+- PSF FWHM defaults to `EffectiveResolutionFWHM_mm` in the sidecar.
+- `gaussian_smooth(..., mode=)` for the edge handling.
+- `examples/05_partial_volume_correction.py`.
+
 ## [0.4.0] - 2026-12-07
 
 MR-based preprocessing and registration.  Results of existing functions are

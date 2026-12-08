@@ -226,6 +226,22 @@ class TestCoreIO:
         )
         np.testing.assert_allclose(core_io.load_image(out), arr, rtol=1e-6)
 
+    def test_nan_survives_roundtrip(self, tmp_path):
+        """ants.image_read turns NaN into 0; load_image / load_ants put it back."""
+        arr = np.random.default_rng(2).random((4, 5, 3, 2)).astype(np.float32)
+        arr[1, 2, 0, 1] = arr[3, 4, 2, 0] = np.nan
+        out = core_io.save_nifti(arr, tmp_path / "nan.nii.gz")
+        loaded = core_io.load_image(out)
+        assert np.array_equal(np.isnan(loaded), np.isnan(arr))
+        np.testing.assert_allclose(loaded[~np.isnan(arr)], arr[~np.isnan(arr)], rtol=1e-6)
+        assert np.isnan(core_io.load_image(out, dtype=np.float64)[1, 2, 0, 1])
+        _, legacy, _, _ = core_io.load_ants(out, all_axes=True)
+        assert np.isnan(legacy[3, 4, 2, 0])
+        ints = core_io.save_nifti(np.ones((2, 2, 2)), tmp_path / "i.nii.gz", dtype=np.int16)
+        assert np.array_equal(
+            core_io.load_image(ints), np.ones((2, 2, 2))
+        )  # integer file: untouched
+
     def test_array_passthrough(self):
         a = np.arange(8, dtype=np.int16).reshape(2, 2, 2)
         out = core_io.load_image(a)
