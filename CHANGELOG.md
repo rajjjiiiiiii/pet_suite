@@ -15,6 +15,11 @@ listed here.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
+PET I/O and units, decay correction and SUV.  Results of `average_frames`
+are unchanged from 0.1.0.
+
 ### Added
 - `pet_suite.core.tracers`: radionuclide half-lives (C-11, N-13, O-15, F-18,
   Cu-64, Ga-68, Rb-82, Zr-89, I-124) and a tracer registry with aliases;
@@ -61,5 +66,6 @@ First release: the project scaffold and frame handling.
   of the frames inside a time window; `pet-suite frames` on the command line.
 - `examples/01_frame_averaging.py` and `examples/pipeline.yaml`.
 
-[Unreleased]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rajjjiiiiiii/pet_suite/releases/tag/v0.1.0
