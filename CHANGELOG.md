@@ -15,6 +15,31 @@ listed here.
 
 ## [Unreleased]
 
+MR-based preprocessing and registration.  Results of existing functions are
+unchanged from 0.3.0.
+
+### Added
+- `pet_suite.preprocessing.motion` (`pet-suite motion`): rigid inter-frame
+  motion correction (Mattes MI, every voxel, fixed seed) to the mean of the
+  registered frames, the last frame or a frame index; early frames can be
+  skipped (`start`) and take the first registered frame's transform or none;
+  optional smoothing for the registration only; motion table with six
+  parameters and framewise displacement.  `rigid_parameters` and
+  `framewise_displacement` are copied from mri_suite.
+- `pet_suite.preprocessing.smoothing` (`pet-suite smooth`):
+  `smooth_to_resolution` with a quadrature kernel, `kernel_fwhm`,
+  NaN-aware `gaussian_smooth`.
+- `pet_suite.registration` (`pet-suite coreg`, `template`, `warp`,
+  `labels2pet`): rigid PET-to-T1w `coregister`, `register_to_template` with
+  composite forward/inverse transforms, `apply_transforms` along a chain in
+  image order (linear transforms usable backwards, 4-D images frame by
+  frame), and `labels_to_pet` for FreeSurfer labels or template atlases.
+  Transform files follow `from-A_to-B_mode-image_xfm`.
+
+### Changed
+- PLAN: registration is pet_suite's own ANTs code; the planned optional
+  `[mri]` dependency on mri-suite is dropped.
+
 ## [0.3.0] - 2026-12-07
 
 Static brain quantification: SUVR, regional tables, z-scores and QC reports.
