@@ -30,7 +30,7 @@ dependencies = [
     "scipy>=1.13",
 
     # ── Neuroimaging I/O ─────────────────────────────────────────────────────
-    # Same antspyx pins as mri-suite, so the optional [mri] extra can co-install.
+    # Same antspyx pins as mri-suite, so the two suites can share an environment.
     # Py3.12: <0.6 keeps pre-built wheels for macOS 12 x86_64 (0.6.x needs macOS 13+).
     # Py3.13: antspyx>=0.6.1 is the first release with cp313 wheels.
     "antspyx>=0.4.2,<0.6; python_version < '3.13'",

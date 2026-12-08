@@ -11,7 +11,7 @@ Builds a small synthetic amyloid study on a FreeSurfer-style label phantom
 4. a self-contained HTML report (``write_report``).
 
 For real data the label image comes from FreeSurfer or an atlas, resampled to
-the PET grid with ``labels_to_grid`` once PET and MRI are aligned.
+the PET grid with ``labels_to_pet`` (example 04).
 
 Runs on its own:
 
