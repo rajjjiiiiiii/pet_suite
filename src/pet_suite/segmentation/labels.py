@@ -6,7 +6,8 @@ background), e.g. a FreeSurfer ``aseg`` or an atlas warped to the subject.
 pet_suite measures PET within labels on the **PET grid**: a label image must
 have the PET image's shape and geometry, or be resampled onto it first with
 :func:`labels_to_grid` (nearest-label interpolation, physical space; it does
-not register images, which is phase 3's job).
+not register images: for labels from the MRI use
+:func:`pet_suite.registration.registration.labels_to_pet`).
 
 Reference regions
 -----------------

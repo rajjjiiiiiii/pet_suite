@@ -11,8 +11,11 @@ Today it converts PET DICOM to NIfTI with PET-BIDS metadata, handles frame
 timing, frame averaging and decay correction, computes SUV (body weight, lean
 body mass, body surface area) and SUVR against reference regions, builds
 regional tables and z-scores against a normal database, and writes QC figures
-and HTML reports.  MR-based registration, partial-volume correction, kinetic
-modelling and oncology metrics follow; see [PLAN.md](PLAN.md).
+and HTML reports.  It corrects inter-frame motion, smooths to a common
+resolution, coregisters PET to the subject's MRI and registers to templates,
+so FreeSurfer labels and atlases can be brought onto the PET grid.
+Partial-volume correction, kinetic modelling and oncology metrics follow; see
+[PLAN.md](PLAN.md).
 Managed with [uv](https://docs.astral.sh/uv/) for reproducible environments.
 
 Documentation: [rajjjiiiiiii.github.io/pet_suite](https://rajjjiiiiiii.github.io/pet_suite/).
@@ -88,7 +91,9 @@ pet_suite/
                    tracers (radionuclides, tracer names), units
   pipeline         YAML cohort pipelines (`pet-suite run`)
   io/              pet_dicom (PET DICOM -> NIfTI + PET-BIDS JSON)
-  preprocessing/   frames (frame timing, averaging), decay (decay correction)
+  preprocessing/   frames (frame timing, averaging), decay (decay correction),
+                   motion (inter-frame motion correction), smoothing (common resolution)
+  registration/    PET-to-MRI coregistration, template registration, applying transforms
   segmentation/    labels (label images on the PET grid, reference regions, label tables)
   quant/
     static/        suv (SUVbw, SUL, SUVbsa), suvr, regional (tables), zscore
@@ -106,6 +111,9 @@ pet_suite/
 | `io.pet_dicom` | `pet_dicom_to_nifti`: one PET series → 3-D/4-D NIfTI + PET-BIDS sidecar |
 | `preprocessing.frames` | `FrameTiming` from PET-BIDS sidecars; `average_frames` for static images |
 | `preprocessing.decay` | `set_decay_correction`: apply, remove or re-reference decay correction |
+| `preprocessing.motion` | `correct_motion`: rigid frame realignment, motion table with framewise displacement |
+| `preprocessing.smoothing` | `smooth_to_resolution`: Gaussian smoothing to a common effective FWHM |
+| `registration` | `coregister` (PET to T1w), `register_to_template`, `apply_transforms`, `labels_to_pet` |
 | `quant.static.suv` | `compute_suv`: SUVbw, SUL (Janmahasatian or James LBM), SUVbsa (Du Bois) |
 | `segmentation.labels` | Label images on the PET grid (`labels_to_grid`), named FreeSurfer reference regions, erosion in mm, BIDS/FreeSurfer label tables |
 | `quant.static.suvr` | `compute_suvr`: SUVR against a named region, label ids or a mask, with a QC overlay |
@@ -117,7 +125,8 @@ Top-level names load lazily: `from pet_suite import average_frames` works, and
 `import pet_suite` does not import ANTs until a function needs it.
 
 **Command line:** `pet-suite dicom`, `frames`, `decay`, `suv`, `suvr`,
-`regions` and `run`;
+`regions`, `motion`, `smooth`, `coreg`, `template`, `warp`, `labels2pet` and
+`run`;
 `pet-suite <subcommand> --help` for each.  A typical static scan:
 
 ```bash
@@ -125,14 +134,24 @@ pet-suite dicom /data/dicom/sub01 bids/sub-01/pet/sub-01_trc-FDG_pet.nii.gz
 pet-suite suv bids/sub-01/pet/sub-01_trc-FDG_pet.nii.gz --outdir derivatives/suv
 ```
 
-and an amyloid SUVR, with a FreeSurfer `aseg` already on the PET grid:
+and an amyloid SUVR: correct motion, average the tracer's window, coregister
+to the T1w, bring the FreeSurfer `aseg` onto the PET grid, then measure:
 
 ```bash
-pet-suite frames sub-01_trc-PiB_pet.nii.gz --tracer-window --outdir derivatives/static
+pet-suite motion sub-01_trc-PiB_pet.nii.gz --start 120 --outdir derivatives/mc
+pet-suite frames derivatives/mc/sub-01_trc-PiB_desc-mc_pet.nii.gz --tracer-window \
+    --outdir derivatives/static
+pet-suite coreg derivatives/static/sub-01_trc-PiB_desc-avg_pet.nii.gz sub-01_T1w.nii.gz \
+    --outdir derivatives/reg
+pet-suite labels2pet aseg.nii.gz derivatives/static/sub-01_trc-PiB_desc-avg_pet.nii.gz \
+    --pet-to-t1 derivatives/reg/sub-01_trc-PiB_from-pet_to-T1w_mode-image_xfm.mat \
+    --outdir derivatives/reg
 pet-suite suvr derivatives/static/sub-01_trc-PiB_desc-avg_pet.nii.gz \
-    --labels aseg_petgrid.nii.gz --reference whole_cerebellum --outdir derivatives/suvr
-pet-suite regions derivatives/suvr/sub-01_trc-PiB_desc-SUVR_pet.nii.gz aseg_petgrid.nii.gz \
-    --label-table FreeSurferColorLUT.txt --outdir derivatives/suvr
+    --labels derivatives/reg/aseg_desc-petgrid.nii.gz --reference whole_cerebellum \
+    --outdir derivatives/suvr
+pet-suite regions derivatives/suvr/sub-01_trc-PiB_desc-SUVR_pet.nii.gz \
+    derivatives/reg/aseg_desc-petgrid.nii.gz --label-table FreeSurferColorLUT.txt \
+    --outdir derivatives/suvr
 ```
 <!-- --8<-- [end:overview] -->
 
@@ -305,13 +324,70 @@ sul = compute_suv(res["path"], "derivatives/suv", normalization="lbm",
                   height_cm=175, sex="M")
 ```
 
+### Motion correction
+
+`correct_motion` (`pet-suite motion`) registers each frame rigidly (6
+parameters, Mattes mutual information over every voxel, fixed seed) to a
+reference and resamples it.  The default reference is the duration-weighted
+mean of the registered frames; `"last"` or a frame index also work.  Early,
+short, blood-pool-dominated frames register poorly: frames starting before
+`start` seconds are not registered and take the transform of the first
+registered frame (`early="nearest"`) or stay as acquired (`early="none"`).
+`smooth_fwhm_mm` smooths frames for the registration only.  The motion table
+(`…_desc-mc_motion.tsv`) lists per frame the translations (mm) and rotations
+(rad) in ANTs' LPS space and the framewise displacement
+
+$$
+\mathrm{FD}_i = \sum |\Delta t| + r \sum |\Delta \theta|, \quad r = 50\ \mathrm{mm}
+$$
+
+(Power 2012).  Registration corrects motion *between* frames only; it does not
+fix attenuation-map mismatch, which needs reconstruction.
+
+### Smoothing to a common resolution
+
+Gaussian blurs add in quadrature, so `smooth_to_resolution`
+(`pet-suite smooth`) reaches a target FWHM $t$ from the scanner's $n$ with a
+kernel of FWHM $\sqrt{t^2 - n^2}$ per voxel axis (Joshi 2009; ADNI uses
+8 mm).  Non-finite voxels are left out of the average and stay non-finite.
+An image already coarser than the target is refused, not sharpened.
+
+### Registration
+
+```
+PET --coregister (rigid)--> T1w --register_to_template (SyN)--> template
+```
+
+`coregister` (`pet-suite coreg`) fits a rigid transform from a static PET
+image to the subject's T1w with mutual information and writes
+`…_from-pet_to-T1w_mode-image_xfm.mat` plus the PET on the T1w grid
+(`space-T1w`) for checking.  `register_to_template` (`pet-suite template`)
+writes the forward and inverse composite transforms
+(`…_from-T1w_to-MNI152_mode-image_xfm.h5` and `…_from-MNI152_to-T1w…`); each
+holds the whole affine + SyN chain.  pet_suite ships no templates.
+
+`apply_transforms` (`pet-suite warp`) takes transforms in the order the image
+travels: PET to MNI is `[pet_to_T1w, T1w_to_MNI]`.  A linear transform can be
+used backwards, `(path, True)` (`--inverse-transform`); a nonlinear one cannot,
+so use the inverse file.  `labels_to_pet` (`pet-suite labels2pet`) does the
+common case: FreeSurfer labels in T1w space, or an atlas in template space
+(`template_to_t1=` the inverse transform), onto the PET grid with
+nearest-label interpolation, reporting labels too small to survive.
+Without an MRI, register a static PET image straight to a PET template of the
+same tracer (`from_space="pet"`, usually `type_of_transform="Affine"`).
+
+Results repeat exactly when ANTs runs single-threaded
+(`ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=1`); with several threads, transforms
+can differ slightly between runs.
+
 ### Label images and reference regions
 
 Measurements happen on the PET grid.  A label image (FreeSurfer `aseg`, an
 atlas) must match the PET image's shape, spacing, origin and orientation;
 otherwise pet_suite refuses it rather than guessing.  `labels_to_grid`
 resamples labels that are already aligned with the PET (same subject space)
-onto its grid with nearest-label interpolation; it does not register.
+onto its grid with nearest-label interpolation; it does not register (use
+`labels_to_pet` for labels from the MRI).
 
 Named reference regions use FreeSurfer `aseg` labels:
 
@@ -457,7 +533,7 @@ build, and a package build.
 | Package | Used for |
 |---|---|
 | numpy, scipy | numerics |
-| antspyx | NIfTI I/O with full geometry; registration (later) |
+| antspyx | NIfTI I/O with full geometry; registration |
 | nibabel | header inspection |
 | pydicom | PET DICOM reading |
 | matplotlib | QC figures |
@@ -473,8 +549,14 @@ Exact versions are pinned in `uv.lock`.
 ## Known limitations
 <!-- --8<-- [start:limitations] -->
 
-- No registration yet: label images must already be aligned with the PET
-  (phase 3 adds PET-to-MRI and template registration).
+- Registration is checked on synthetic images only; inspect the
+  `space-T1w` PET image (or an overlay) for every subject.
+- Motion correction is frame-to-reference only: no correction within frames
+  and no attenuation-map realignment.
+- Multi-threaded ANTs runs are not bit-for-bit repeatable; set
+  `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=1` when that matters.
+- Smoothing FWHMs are along the voxel axes; for oblique images with
+  anisotropic resolution these are not the scanner axes.
 - No partial-volume correction or kinetic models yet.
 - No Centiloid or CenTauR conversion.
 - QC slices follow the voxel grid; oblique images are not reoriented.
@@ -508,6 +590,16 @@ Exact versions are pinned in `uv.lock`.
   plaque estimation by PET.* Alzheimer's & Dementia (2015).
 - Fischl B. et al. *Whole brain segmentation: automated labeling of
   neuroanatomical structures in the human brain.* Neuron 33, 341–355 (2002).
+- Power J.D. et al. *Spurious but systematic correlations in functional
+  connectivity MRI networks arise from subject motion.* NeuroImage 59(3),
+  2142–2154 (2012).
+- Joshi A., Koeppe R.A., Fessler J.A. *Reducing between scanner differences in
+  multi-center PET studies.* NeuroImage (2009).
+- Avants B.B. et al. *Symmetric diffeomorphic image registration with
+  cross-correlation: evaluating automated labeling of elderly and
+  neurodegenerative brain.* Med Image Anal 12(1), 26–41 (2008).
+- Mattes D. et al. *PET-CT image registration in the chest using free-form
+  deformations.* IEEE Trans Med Imaging 22(1), 120–128 (2003).
 - DICOM PS3.3, C.8.9.4 *PET Image Module* (Units, DecayCorrection,
   DecayFactor, ImageIndex, ActualFrameDuration).
 <!-- --8<-- [end:references] -->

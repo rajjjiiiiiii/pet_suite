@@ -11,6 +11,12 @@ Subcommands
   suv      SUV image (body weight, lean body mass or body surface area)
   suvr     SUVR image against a reference region
   regions  Regional statistics table within a label image
+  motion   Rigid inter-frame motion correction of dynamic PET
+  smooth   Smooth to a common effective resolution (e.g. 8 mm FWHM)
+  coreg    Rigid coregistration of a PET image to the subject's MRI
+  template Register a T1w (or PET) image to a template
+  warp     Apply a chain of transforms to an image
+  labels2pet  Bring T1w-space labels or a template atlas onto the PET grid
   run      Run a YAML pipeline over a cohort (see ``pet_suite.pipeline``)
 """
 
@@ -214,6 +220,144 @@ def _add_regions(sub, parent):
     return p
 
 
+def _add_motion(sub, parent):
+    p = sub.add_parser(
+        "motion",
+        parents=[parent],
+        help="Rigid inter-frame motion correction of dynamic PET.",
+        description=(
+            "Register every frame (rigid, mutual information) to a reference and "
+            "resample it.  Writes the corrected image and a motion table "
+            "(parameters and framewise displacement per frame)."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  pet-suite motion sub-01_trc-PiB_pet.nii.gz --start 120 --smooth 4\n"
+            "  pet-suite motion dyn.nii.gz --reference last --early none"
+        ),
+    )
+    p.add_argument("input", help="4-D PET NIfTI.")
+    p.add_argument(
+        "--reference",
+        default="mean",
+        help="'mean' (of the registered frames), 'last' or a frame index (default: mean).",
+    )
+    p.add_argument("--start", type=float, help="Do not register frames starting before (s).")
+    p.add_argument("--early", choices=["nearest", "none"], default="nearest")
+    p.add_argument("--smooth", type=float, help="FWHM (mm) for registration only.")
+    p.add_argument("--mask", help="Mask on the PET grid that drives the registration.")
+    p.add_argument("--interpolation", choices=["linear", "bspline", "sinc"], default="linear")
+    return p
+
+
+def _add_smooth(sub, parent):
+    p = sub.add_parser(
+        "smooth",
+        parents=[parent],
+        help="Smooth to a common effective resolution (e.g. 8 mm FWHM).",
+        description="Gaussian kernel sqrt(target^2 - native^2) per axis.",
+    )
+    p.add_argument("input", help="3-D or 4-D PET NIfTI.")
+    p.add_argument(
+        "--native", type=float, nargs="+", required=True, help="Scanner FWHM, mm (1 or 3 values)."
+    )
+    p.add_argument(
+        "--target", type=float, nargs="+", default=[8.0], help="Target FWHM (default: 8 mm)."
+    )
+    return p
+
+
+def _add_coreg(sub, parent):
+    p = sub.add_parser(
+        "coreg",
+        parents=[parent],
+        help="Rigid coregistration of a PET image to the subject's MRI.",
+        description=(
+            "Writes <pet>_from-pet_to-T1w_mode-image_xfm.mat and the PET image "
+            "on the MRI grid (space-T1w) for checking the fit."
+        ),
+    )
+    p.add_argument("pet", help="3-D PET image (average the frames first).")
+    p.add_argument("mri", help="The subject's MRI (usually T1w).")
+    p.add_argument("--mri-mask", help="Mask on the MRI grid (e.g. brain).")
+    p.add_argument("--affine", action="store_true", help="12 parameters instead of 6.")
+    return p
+
+
+def _add_template(sub, parent):
+    p = sub.add_parser(
+        "template",
+        parents=[parent],
+        help="Register a T1w (or PET) image to a template.",
+        description=(
+            "Writes composite transforms both ways "
+            "(…_from-T1w_to-<space>_mode-image_xfm.h5 and the inverse) and the "
+            "image in template space."
+        ),
+    )
+    p.add_argument("image", help="Subject image (T1w, or static PET with --from-space pet).")
+    p.add_argument("template", help="Template image.")
+    p.add_argument("--space", default="MNI152", help="Template space label (default: %(default)s).")
+    p.add_argument("--from-space", default="T1w", help="Subject space label (default: T1w).")
+    p.add_argument("--type", default="SyN", choices=["SyN", "Affine", "Rigid"], dest="kind")
+    p.add_argument("--mask", help="Mask on the subject image.")
+    return p
+
+
+def _transform_arg(inverse: bool):
+    return lambda path: (path, inverse)
+
+
+def _add_warp(sub, parent):
+    p = sub.add_parser(
+        "warp",
+        parents=[parent],
+        help="Apply a chain of transforms to an image.",
+        description=(
+            "Transforms are listed in the order the image travels; "
+            "--inverse-transform uses a linear (.mat) transform backwards."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Example (PET to MNI):\n"
+            "  pet-suite warp pet.nii.gz mni.nii.gz -t pet_to_T1w.mat -t T1w_to_MNI.h5 "
+            "--space MNI152"
+        ),
+    )
+    p.add_argument("moving", help="Image to move (3-D or 4-D).")
+    p.add_argument("reference", help="Image defining the output grid.")
+    p.add_argument(
+        "-t", "--transform", dest="transforms", action="append", type=_transform_arg(False)
+    )
+    p.add_argument(
+        "-i", "--inverse-transform", dest="transforms", action="append", type=_transform_arg(True)
+    )
+    p.add_argument(
+        "--interpolation",
+        choices=["linear", "nearest", "label", "bspline", "sinc"],
+        default="linear",
+    )
+    p.add_argument("--space", help="Name the output space-<SPACE> (default: desc-warped).")
+    return p
+
+
+def _add_labels2pet(sub, parent):
+    p = sub.add_parser(
+        "labels2pet",
+        parents=[parent],
+        help="Bring T1w-space labels or a template atlas onto the PET grid.",
+        description="Nearest-label resampling through the PET-to-T1w transform (backwards).",
+    )
+    p.add_argument("labels", help="Label image in T1w space (or template space).")
+    p.add_argument("pet", help="PET image defining the grid.")
+    p.add_argument("--pet-to-t1", required=True, help="Transform from `pet-suite coreg`.")
+    p.add_argument(
+        "--template-to-t1", help="Inverse transform from `pet-suite template` (atlas labels)."
+    )
+    return p
+
+
 def _add_run(sub):
     p = sub.add_parser(
         "run",
@@ -269,6 +413,12 @@ def build_parser() -> argparse.ArgumentParser:
     _add_suv(sub, parent)
     _add_suvr(sub, parent)
     _add_regions(sub, parent)
+    _add_motion(sub, parent)
+    _add_smooth(sub, parent)
+    _add_coreg(sub, parent)
+    _add_template(sub, parent)
+    _add_warp(sub, parent)
+    _add_labels2pet(sub, parent)
     _add_run(sub)
     return parser
 
@@ -386,6 +536,121 @@ def _run_regions(args: argparse.Namespace) -> None:
     print(f"  {len(res['table'])} regions -> {res['path']}")
 
 
+def _run_motion(args: argparse.Namespace) -> None:
+    import importlib
+
+    motion = importlib.import_module("pet_suite.preprocessing.motion")
+    ref = args.reference
+    reference = int(ref) if ref.lstrip("-").isdigit() else ref
+    res = motion.correct_motion(
+        args.input,
+        args.outdir,
+        reference=reference,
+        start=args.start,
+        early=args.early,
+        smooth_fwhm_mm=args.smooth,
+        mask=args.mask,
+        interpolation=args.interpolation,
+    )
+    fd = res["fd"]
+    print(
+        f"  {int(res['registered'].sum())}/{len(fd)} frames registered; "
+        f"FD mean {fd.mean():.3f} mm, max {fd.max():.3f} mm"
+    )
+    print(f"  output: {res['path']}")
+    print(f"  motion: {res['motion_path']}")
+
+
+def _run_smooth(args: argparse.Namespace) -> None:
+    import importlib
+
+    smoothing = importlib.import_module("pet_suite.preprocessing.smoothing")
+
+    def one_or_three(v):
+        return v[0] if len(v) == 1 else v
+
+    res = smoothing.smooth_to_resolution(
+        args.input,
+        args.outdir,
+        native_fwhm_mm=one_or_three(args.native),
+        target_fwhm_mm=one_or_three(args.target),
+    )
+    kernel = ", ".join(f"{k:.2f}" for k in res["kernel_fwhm_mm"])
+    print(f"  kernel FWHM: {kernel} mm")
+    print(f"  output: {res['path']}")
+
+
+def _run_coreg(args: argparse.Namespace) -> None:
+    import importlib
+
+    reg = importlib.import_module("pet_suite.registration.registration")
+    res = reg.coregister(
+        args.pet,
+        args.mri,
+        args.outdir,
+        fixed_mask=args.mri_mask,
+        type_of_transform="Affine" if args.affine else "Rigid",
+    )
+    t, r = res["parameters"][:3], res["parameters"][3:]
+    print(
+        "  translation (mm): " + " ".join(f"{v:.2f}" for v in t)
+        + "   rotation (deg): " + " ".join(f"{v:.2f}" for v in r * 180 / 3.141592653589793)
+    )  # fmt: skip
+    print(f"  transform: {res['transform']}")
+    print(f"  PET on MRI grid: {res['path']}")
+
+
+def _run_template(args: argparse.Namespace) -> None:
+    import importlib
+
+    reg = importlib.import_module("pet_suite.registration.registration")
+    res = reg.register_to_template(
+        args.image,
+        args.template,
+        args.outdir,
+        type_of_transform=args.kind,
+        mask=args.mask,
+        from_space=args.from_space,
+        space=args.space,
+    )
+    print(f"  forward: {res['forward']}")
+    print(f"  inverse: {res['inverse']}")
+    print(f"  output: {res['path']}")
+
+
+def _run_warp(args: argparse.Namespace) -> None:
+    import importlib
+
+    if not args.transforms:
+        raise ValueError("give at least one --transform / --inverse-transform")
+    reg = importlib.import_module("pet_suite.registration.registration")
+    res = reg.apply_transforms(
+        args.moving,
+        args.reference,
+        args.transforms,
+        args.outdir,
+        interpolation=args.interpolation,
+        space=args.space,
+    )
+    print(f"  output: {res['path']}")
+
+
+def _run_labels2pet(args: argparse.Namespace) -> None:
+    import importlib
+
+    reg = importlib.import_module("pet_suite.registration.registration")
+    res = reg.labels_to_pet(
+        args.labels,
+        args.pet,
+        args.outdir,
+        pet_to_t1=args.pet_to_t1,
+        template_to_t1=args.template_to_t1,
+    )
+    if res["lost_labels"]:
+        print(f"  labels lost on the PET grid: {res['lost_labels']}")
+    print(f"  output: {res['path']}")
+
+
 def _run_pipeline(args: argparse.Namespace) -> None:
     import logging
 
@@ -421,6 +686,12 @@ _HANDLERS = {
     "suv": _run_suv,
     "suvr": _run_suvr,
     "regions": _run_regions,
+    "motion": _run_motion,
+    "smooth": _run_smooth,
+    "coreg": _run_coreg,
+    "template": _run_template,
+    "warp": _run_warp,
+    "labels2pet": _run_labels2pet,
     "run": _run_pipeline,
 }
 

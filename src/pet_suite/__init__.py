@@ -6,7 +6,10 @@ Subpackages
 pet_suite.core           — shared I/O, provenance, parallel voxel-wise fitting,
                             radionuclides and tracers, units
 pet_suite.io             — PET DICOM to NIfTI with a PET-BIDS sidecar
-pet_suite.preprocessing  — frame timing and averaging, decay correction
+pet_suite.preprocessing  — frame timing and averaging, decay correction,
+                            motion correction, smoothing to a common resolution
+pet_suite.registration   — PET-to-MR coregistration, template registration,
+                            labels and atlases onto the PET grid
 pet_suite.segmentation   — label images on the PET grid, reference regions
 pet_suite.quant          — quantification (SUV, SUVR, regional tables, z-scores)
 pet_suite.qc             — QC overlays and HTML reports
@@ -84,6 +87,19 @@ _EXPORTS: dict[str, list[str | tuple[str, str]]] = {
         "average_frames",
         "frame_timing",
     ],
+    "pet_suite.preprocessing.motion": [
+        "correct_motion",
+        "framewise_displacement",
+    ],
+    "pet_suite.preprocessing.smoothing": [
+        "smooth_to_resolution",
+    ],
+    "pet_suite.registration.registration": [
+        "apply_transforms",
+        "coregister",
+        "labels_to_pet",
+        "register_to_template",
+    ],
 }
 
 _LAZY: dict[str, tuple[str, str]] = {}
@@ -93,7 +109,9 @@ for _mod, _names in _EXPORTS.items():
         _LAZY[_public] = (_mod, _attr)
 del _mod, _names, _entry, _public, _attr
 
-_SUBPACKAGES = frozenset({"core", "io", "preprocessing", "qc", "quant", "segmentation"})
+_SUBPACKAGES = frozenset(
+    {"core", "io", "preprocessing", "qc", "quant", "registration", "segmentation"}
+)
 
 
 def __getattr__(name: str) -> Any:

@@ -71,6 +71,7 @@ nav:
       - Pipelines: api/pipeline.md
       - Input / output: api/io.md
       - Preprocessing: api/preprocessing.md
+      - Registration: api/registration.md
       - Segmentation: api/segmentation.md
       - Quantification: api/quant.md
       - Quality control: api/qc.md

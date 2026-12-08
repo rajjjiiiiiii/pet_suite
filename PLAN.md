@@ -30,21 +30,24 @@ GAAIN methods if and when needed, and the two may be reconciled later.
 
 ### Decision: copy the core, or depend on mri-suite?
 
-**Recommended: depend on `mri-suite` for MR-side work, own a copied `core/`.**
+**Decided (phase 3): no mri-suite dependency; own core and own ANTs code.**
 
 - `pet_suite.core` is a copy of `mri_suite.core` (small: ~900 lines), so
   provenance, sidecars and versions name pet-suite and the two can release
   independently.
-- MR-dependent steps (T1 → MNI registration, tissue segmentation for PVC,
-  atlas ROI extraction, defacing) call `mri_suite.registration`,
-  `mri_suite.segmentation`, `mri_suite.preprocessing.defacing` through an
-  optional extra `pet-suite[mri]` (git dependency on the mri_suite tag).
-  Nothing in pet_suite reimplements them.
+- Registration (PET → T1w coregistration, T1w → template, applying
+  transforms to PET, labels and atlases) is pet_suite's own thin layer on
+  ANTs: the PET-specific parts (low-count frames, PET-to-MR mutual
+  information, labels onto the PET grid) do not fit mri_suite's API, and a
+  git dependency would tie the two release cycles.  Small validated helpers
+  (`rigid_parameters`, `framewise_displacement`) are copied, as the core was.
+- Anatomical labels come from FreeSurfer or atlases, not from mri_suite.
+  Tissue segmentation for PVC (phase 4) is decided then.
 - Later, if both stabilise, factor the shared core into a third package
   (`neuroimg-core`). Not in scope now.
 
-Alternative: vendor everything (no mri-suite dependency). Simpler install,
-but registration/segmentation would be duplicated and drift.
+Earlier plan (dropped): an optional `pet-suite[mri]` extra calling
+`mri_suite.registration`.
 
 ---
 
@@ -108,7 +111,7 @@ pet_suite/
 | **0. Scaffold** | 0.1.0 | Repo, pyproject, uv.lock, setup.sh, CI, pre-commit, mkdocs skeleton, LICENSE, CHANGELOG, `_version`, lazy `__init__`, `core/{io,provenance,parallel,fitting}` copied + tests, CLI with `--version` | mri_suite |
 | **1. PET I/O and units** | 0.2.0 | `core/{units,tracers}`, `io/pet_dicom` (PET DICOM → NIfTI + PET-BIDS), decay correction, frame averaging, SUV. ECAT moved to a later phase (needs real ECAT files to validate geometry) | new |
 | **2. Static brain quantification** | 0.3.0 | Reference regions, SUVR, regional tables, z-scores, QC overlay + report; Centiloid/CenTauR from published GAAIN methods (optional, later) | new (CenTauR/Emory projects deliberately not used) |
-| **3. MR-based preprocessing** | 0.4.0 | `pet-suite[mri]` extra; PET→T1 coreg, T1→MNI via mri_suite, inter-frame motion, smoothing to common resolution, MR-less template path | mri_suite.registration |
+| **3. MR-based preprocessing** | 0.4.0 | PET→T1 coreg, T1→template (own ANTs code), applying transform chains to PET/labels/atlases, inter-frame motion, smoothing to common resolution, MR-less template path | new; motion helpers copied from mri_suite |
 | **4. Partial-volume correction** | 0.5.0 | GTM, MG, RBV, iterative Yang; validated on synthetic phantoms | new |
 | **5. Kinetic modelling** | 0.6.0 | 1TC/2TC fits (reuse `core.fitting`, `core.parallel`), Patlak, Logan, MA1, SRTM/SRTM2, MRTM2, IDIF, plasma input; parametric maps | new (mirrors `mri_suite.dce` structure) |
 | **6. Oncology** | 0.7.0 | Lesion segmentation, SUVmax/peak/mean, MTV, TLG, PERCIST, Deauville | new (mirrors `clinical/`) |
@@ -136,13 +139,13 @@ changed, then a release-notes PR and a `vX.Y.Z` tag.
 
 ## 5. Open decisions
 
-1. **mri-suite dependency** — decided: own copied core; mri-suite as optional `[mri]` extra for MR-side steps (added in phase 3).
+1. **mri-suite dependency** — decided: own copied core and own ANTs registration; no mri-suite dependency (the `[mri]` extra was dropped in phase 3).
 2. **GitHub repo** — `rajjjiiiiiii/pet_suite`, public, same CI/Pages setup?
 3. **CenTauR / Emory projects** — kept separate for now (see top).
 
 ## 6. Status
 
-Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 done (v0.3.0): labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR). Next: phase 3, MR-based preprocessing and registration.
+Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 done (v0.3.0): labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR). Phase 3 (v0.4.0, in review): motion correction, smoothing to a common resolution, PET-to-T1w coregistration, template registration, labels and atlases onto the PET grid. Next: phase 4, partial-volume correction.
 
 Phase 0 was: scaffold the repo by copying mri_suite's tooling and core, renaming,
 and getting `uv sync --locked --extra dev && uv run pytest` and
