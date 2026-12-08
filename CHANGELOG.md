@@ -15,6 +15,11 @@ listed here.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+Static brain quantification: SUVR, regional tables, z-scores and QC reports.
+Results of existing functions are unchanged from 0.2.0.
+
 ### Added
 - `pet_suite.segmentation.labels`: label images checked against the PET grid
   (`check_same_grid`), `labels_to_grid` (nearest-label resampling of aligned
@@ -87,6 +92,7 @@ First release: the project scaffold and frame handling.
   of the frames inside a time window; `pet-suite frames` on the command line.
 - `examples/01_frame_averaging.py` and `examples/pipeline.yaml`.
 
-[Unreleased]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rajjjiiiiiii/pet_suite/releases/tag/v0.1.0

@@ -142,7 +142,7 @@ changed, then a release-notes PR and a `vX.Y.Z` tag.
 
 ## 6. Status
 
-Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 in progress on branch `static-quant`: labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR).
+Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 done (v0.3.0): labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR). Next: phase 3, MR-based preprocessing and registration.
 
 Phase 0 was: scaffold the repo by copying mri_suite's tooling and core, renaming,
 and getting `uv sync --locked --extra dev && uv run pytest` and
