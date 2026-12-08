@@ -15,6 +15,32 @@ listed here.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
+Static brain quantification: SUVR, regional tables, z-scores and QC reports.
+Results of existing functions are unchanged from 0.2.0.
+
+### Added
+- `pet_suite.segmentation.labels`: label images checked against the PET grid
+  (`check_same_grid`), `labels_to_grid` (nearest-label resampling of aligned
+  images), named FreeSurfer reference regions (`cerebellar_gray`,
+  `whole_cerebellum`, `brainstem`, `cerebral_white`), erosion in millimetres,
+  and BIDS `dseg.tsv` / FreeSurfer LUT label tables.
+- `pet_suite.quant.static.suvr.compute_suvr` (`pet-suite suvr`): SUVR against a
+  named region, label ids or a mask, mean or median, optional erosion; the
+  sidecar records the reference value, voxels and CV; QC overlay PNG.
+- `pet_suite.quant.static.regional` (`pet-suite regions`): per-label and
+  merged-region statistics as TSV with a JSON sidecar.
+- `pet_suite.quant.static.zscore`: `build_normal_database`, voxel-wise
+  `zscore_map` and regional `zscore_table`.
+- `pet_suite.qc`: `plot_overlay` (PNG, Agg canvas only) and `write_report`
+  (self-contained HTML).
+- Standard SUVR windows for amyloid and tau tracers in the tracer registry
+  (`Tracer.suvr_window_min`, `SUVR_WINDOW_SOURCES`), and
+  `average_frames(..., tracer_window=True)` / `pet-suite frames --tracer-window`.
+- `examples/03_suvr_regions_zscores.py`.
+- Dependency: `matplotlib>=3.8`.
+
 ## [0.2.0] - 2026-12-07
 
 PET I/O and units, decay correction and SUV.  Results of `average_frames`
@@ -66,6 +92,7 @@ First release: the project scaffold and frame handling.
   of the frames inside a time window; `pet-suite frames` on the command line.
 - `examples/01_frame_averaging.py` and `examples/pipeline.yaml`.
 
-[Unreleased]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/rajjjiiiiiii/pet_suite/releases/tag/v0.1.0

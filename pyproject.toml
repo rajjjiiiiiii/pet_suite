@@ -38,6 +38,9 @@ dependencies = [
     "nibabel>=5.2",         # header inspection
     "pydicom>=2.3",         # PET DICOM reading (pet_suite.io.pet_dicom)
 
+    # ── QC figures (pet_suite.qc) ───────────────────────────────────────────
+    "matplotlib>=3.8",
+
     # ── Tabular data / cohort summaries ─────────────────────────────────────
     "pandas>=2.0",
 
