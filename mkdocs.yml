@@ -69,5 +69,7 @@ nav:
   - API reference:
       - Core: api/core.md
       - Pipelines: api/pipeline.md
+      - Input / output: api/io.md
       - Preprocessing: api/preprocessing.md
+      - Quantification: api/quant.md
   - Changelog: changelog.md

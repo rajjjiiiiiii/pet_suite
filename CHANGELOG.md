@@ -15,6 +15,31 @@ listed here.
 
 ## [Unreleased]
 
+### Added
+- `pet_suite.core.tracers`: radionuclide half-lives (C-11, N-13, O-15, F-18,
+  Cu-64, Ga-68, Rb-82, Zr-89, I-124) and a tracer registry with aliases;
+  lookups accept PET-BIDS, DICOM and free-text spellings (`"^18^Fluorine"`,
+  `"[18F]AV-45"`).  `resolve_half_life` prefers the scanner's value.
+- `pet_suite.core.units`: activity, activity-concentration and mass units.
+- `pet_suite.io.pet_dicom.pet_dicom_to_nifti` (`pet-suite dicom`): PET DICOM
+  series to 3-D/4-D NIfTI with a PET-BIDS sidecar — per-slice rescaling,
+  oblique geometry, frame splitting, frame timing from injection, decay-
+  correction state, tracer, radionuclide, dose and body weight; reports the
+  required PET-BIDS keys DICOM cannot supply.  No patient identifiers copied.
+- `pet_suite.preprocessing.decay.set_decay_correction` (`pet-suite decay`):
+  apply, remove or re-reference decay correction, with per-frame factors.
+- `pet_suite.quant.static.suv.compute_suv` (`pet-suite suv`): SUVbw, SUL
+  (Janmahasatian or James lean body mass) and SUVbsa (Du Bois), with the dose
+  decayed to the image's decay-correction reference time.
+- `core.io.derivative_name` for BIDS `desc-` output names.
+- `examples/02_decay_and_suv.py`.
+- Dependency: `pydicom>=2.3`.
+
+### Changed
+- `average_frames` now keeps the whole input sidecar (dose, weight,
+  decay-correction time and so on) except per-frame keys, so its output can go
+  straight into `compute_suv`.  Numerical output unchanged.
+
 ## [0.1.0] - 2026-12-07
 
 First release: the project scaffold and frame handling.

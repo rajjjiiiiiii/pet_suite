@@ -4,6 +4,8 @@ pet_suite.core — shared infrastructure used by every other subpackage.
 core.io          — load/save NIfTI images and JSON sidecars (with provenance)
 core.provenance  — version, git commit, inputs and parameters behind each output
 core.parallel    — map_voxels: per-voxel fits on all cores
+core.tracers     — radionuclide half-lives, tracer names and aliases
+core.units       — activity, concentration and mass unit conversion
 """
 
 from __future__ import annotations

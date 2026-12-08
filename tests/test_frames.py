@@ -28,6 +28,7 @@ def dyn(tmp_path):
             "FrameDuration": DURATIONS,
             "Units": "Bq/mL",
             "TracerName": "FDG",
+            "DecayCorrectionFactor": [1.0] * len(STARTS),
         },
         provenance=False,
     )
@@ -101,6 +102,7 @@ class TestAverageFrames:
         assert meta["FrameTimesStart"] == [3000.0] and meta["FrameDuration"] == [600.0]
         assert meta["AveragedFrames"] == [4, 5]
         assert meta["Units"] == "Bq/mL" and meta["TracerName"] == "FDG"
+        assert "DecayCorrectionFactor" not in meta
         assert meta["Provenance"]["Step"] == "preprocessing.frames.average_frames"
         assert meta["Provenance"]["Inputs"][0]["SHA256"]
 

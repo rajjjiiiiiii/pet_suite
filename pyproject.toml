@@ -35,7 +35,8 @@ dependencies = [
     # Py3.13: antspyx>=0.6.1 is the first release with cp313 wheels.
     "antspyx>=0.4.2,<0.6; python_version < '3.13'",
     "antspyx>=0.6.1; python_version >= '3.13'",
-    "nibabel>=5.2",         # header inspection, ECAT (phase 1)
+    "nibabel>=5.2",         # header inspection
+    "pydicom>=2.3",         # PET DICOM reading (pet_suite.io.pet_dicom)
 
     # ── Tabular data / cohort summaries ─────────────────────────────────────
     "pandas>=2.0",

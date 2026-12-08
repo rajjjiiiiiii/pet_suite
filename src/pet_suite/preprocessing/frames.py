@@ -14,11 +14,15 @@ after injection for an amyloid SUVR image.  For frames ``i`` in the window::
 
 which, for activity-concentration images, is the mean concentration over the
 window (the same as one long frame covering it, apart from gaps).
+
+Average decay-corrected frames: averaging uncorrected frames mixes activity
+measured at different times.  The output sidecar keeps the input's metadata
+(units, tracer, dose, weight, decay-correction state) and describes the window
+as a single frame.
 """
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,12 +30,17 @@ from typing import Any
 
 import numpy as np
 
-from pet_suite.core.io import load_image, load_sidecar, save_nifti
+from pet_suite.core.io import derivative_name, load_image, load_sidecar, save_nifti
 from pet_suite.core.provenance import build_provenance
 
 # Frame edges closer than this (seconds) to a window edge count as on it, so
 # timings rounded in the sidecar (e.g. 2999.9999) still select the right frames.
 _EDGE_TOL_S = 1e-3
+
+# Sidecar keys that describe individual frames: not carried to an averaged image.
+_PER_FRAME_KEYS = frozenset(
+    {"FrameTimesStart", "FrameDuration", "DecayCorrectionFactor", "AveragedFrames", "Provenance"}
+)
 
 
 @dataclass(frozen=True)
@@ -118,15 +127,6 @@ def frame_timing(
     return FrameTiming.from_sidecar(load_sidecar(image))
 
 
-def _output_name(input_path: Path, desc: str) -> str:
-    """``sub-01_trc-FDG_pet.nii.gz`` -> ``sub-01_trc-FDG_desc-<desc>_pet.nii.gz``."""
-    name = re.sub(r"\.nii(\.gz)?$", "", input_path.name)
-    name = re.sub(r"_desc-[A-Za-z0-9]+", "", name)  # replace any existing desc entity
-    if name.endswith("_pet"):
-        return f"{name[: -len('_pet')]}_desc-{desc}_pet.nii.gz"
-    return f"{name}_desc-{desc}.nii.gz"
-
-
 def average_frames(
     input_image: str | Path,
     outdir: str | Path | None = None,
@@ -166,8 +166,7 @@ def average_frames(
     ValueError
         If the timing does not match the image or no frame lies in the window.
     """
-    if not re.fullmatch(r"[A-Za-z0-9]+", desc):
-        raise ValueError(f"desc must be alphanumeric (a BIDS label), got {desc!r}")
+    name = derivative_name(input_image, desc)  # validates desc before any work
     input_image = Path(input_image)
     data, geometry = load_image(input_image, with_geometry=True)
     if data.ndim == 3:
@@ -193,17 +192,9 @@ def average_frames(
     path = None
     if outdir is not None:
         source_meta = load_sidecar(input_image)
-        sidecar: dict[str, Any] = {
-            k: source_meta[k]
-            for k in (
-                "Units",
-                "TracerName",
-                "TracerRadionuclide",
-                "TimeZero",
-                "ImageDecayCorrected",
-            )
-            if k in source_meta
-        }
+        # Everything about the scan carries over (units, tracer, dose, weight,
+        # decay-correction state); per-frame keys are replaced or dropped.
+        sidecar: dict[str, Any] = {k: v for k, v in source_meta.items() if k not in _PER_FRAME_KEYS}
         sidecar.update(
             {
                 "FrameTimesStart": [window[0]],
@@ -214,7 +205,7 @@ def average_frames(
         )
         path = save_nifti(
             static,
-            Path(outdir) / _output_name(input_image, desc),
+            Path(outdir) / name,
             geometry=geometry,
             sidecar=sidecar,
             provenance=build_provenance(
