@@ -30,7 +30,7 @@ EXAMPLES = sorted((ROOT / "examples").glob("*.py"))
 NOTEBOOKS = sorted((ROOT / "notebooks").glob("*.ipynb"))
 
 # Optional third-party packages an example may need but CI does not install.
-OPTIONAL = {"antspynet", "tensorflow", "torch", "totalsegmentator", "pydicom", "dipy"}
+OPTIONAL = {"antspynet", "tensorflow", "torch", "totalsegmentator", "dipy"}
 
 pytestmark = pytest.mark.skipif(
     not EXAMPLES and not NOTEBOOKS, reason="examples/ not in this checkout"
@@ -232,6 +232,7 @@ def test_example_matches_api(src):
 # Examples that build their own synthetic data run in full.
 SELF_CONTAINED = [
     "01_frame_averaging.py",
+    "02_decay_and_suv.py",
 ]
 
 

@@ -5,7 +5,10 @@ Runnable as ``pet-suite <subcommand>`` or ``python -m pet_suite <subcommand>``.
 
 Subcommands
 -----------
+  dicom    Convert a PET DICOM series to NIfTI + PET-BIDS JSON
   frames   Average the frames of a dynamic PET image over a time window
+  decay    Apply, remove or re-reference decay correction
+  suv      SUV image (body weight, lean body mass or body surface area)
   run      Run a YAML pipeline over a cohort (see ``pet_suite.pipeline``)
 """
 
@@ -84,6 +87,77 @@ def _add_frames(sub, parent):
     return p
 
 
+def _add_dicom(sub, parent):
+    p = sub.add_parser(
+        "dicom",
+        parents=[parent],
+        help="Convert a PET DICOM series to NIfTI + PET-BIDS JSON.",
+        description=(
+            "Read one PET series (searched recursively) and write a 3-D/4-D NIfTI "
+            "with a PET-BIDS sidecar: frame timing from injection, units, decay "
+            "correction, tracer and dose.  --outdir receives the run's provenance."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Example:\n"
+            "  pet-suite dicom /data/dicom/sub01 bids/sub-01/pet/sub-01_trc-FDG_pet.nii.gz"
+        ),
+    )
+    p.add_argument("dicom_dir", help="Folder holding the DICOM files.")
+    p.add_argument("output", help="Output NIfTI path (.nii.gz).")
+    p.add_argument("--series-uid", help="Series to convert if the folder holds several.")
+    p.add_argument(
+        "--injection-time",
+        metavar="YYYYMMDDHHMMSS",
+        help="Injection date/time, if the header lacks it or it is wrong.",
+    )
+    return p
+
+
+def _add_decay(sub, parent):
+    p = sub.add_parser(
+        "decay",
+        parents=[parent],
+        help="Apply, remove or re-reference decay correction.",
+        description=(
+            "Bring a PET image to a decay-correction state.  The current state is "
+            "read from the sidecar (ImageDecayCorrected, ImageDecayCorrectionTime)."
+        ),
+    )
+    p.add_argument("input", help="PET NIfTI with a PET-BIDS sidecar.")
+    p.add_argument(
+        "--reference-time",
+        type=float,
+        default=0.0,
+        help="Seconds from TimeZero to correct to (default: %(default)s = injection).",
+    )
+    p.add_argument("--remove", action="store_true", help="Remove decay correction instead.")
+    p.add_argument("--half-life", type=float, help="Half-life in seconds (default: sidecar).")
+    return p
+
+
+def _add_suv(sub, parent):
+    p = sub.add_parser(
+        "suv",
+        parents=[parent],
+        help="SUV image (body weight, lean body mass or body surface area).",
+        description=(
+            "SUV from a decay-corrected PET image.  Dose and weight default to the "
+            "sidecar (InjectedRadioactivity, BodyWeight); height and sex are needed "
+            "for --normalization lbm (SUL) and height for bsa."
+        ),
+    )
+    p.add_argument("input", help="Decay-corrected PET NIfTI with a PET-BIDS sidecar.")
+    p.add_argument("--normalization", choices=["bw", "lbm", "bsa"], default="bw")
+    p.add_argument("--dose", type=float, help="Injected dose (default: sidecar).")
+    p.add_argument("--dose-units", default="MBq", help="Unit of --dose (default: %(default)s).")
+    p.add_argument("--weight", type=float, help="Body weight in kg (default: sidecar).")
+    p.add_argument("--height", type=float, help="Height in cm.")
+    p.add_argument("--sex", choices=["M", "F"], help="Sex, for lean body mass.")
+    p.add_argument("--lbm-formula", choices=["janmahasatian", "james"], default="janmahasatian")
+    return p
+
+
 def _add_run(sub):
     p = sub.add_parser(
         "run",
@@ -133,7 +207,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"pet_suite {__version__}")
     sub = parser.add_subparsers(dest="subcommand", metavar="SUBCOMMAND")
     sub.required = True
+    _add_dicom(sub, parent)
     _add_frames(sub, parent)
+    _add_decay(sub, parent)
+    _add_suv(sub, parent)
     _add_run(sub)
     return parser
 
@@ -160,6 +237,58 @@ def _run_frames(args: argparse.Namespace) -> None:
     print(f"  averaged {len(result['frames'])} frame(s), {lo:g}–{hi:g} s")
     _print_stats("static", result["image"])
     print(f"  output: {result['path']}")
+
+
+def _run_dicom(args: argparse.Namespace) -> None:
+    import importlib
+
+    pet_dicom = importlib.import_module("pet_suite.io.pet_dicom")
+    res = pet_dicom.pet_dicom_to_nifti(
+        args.dicom_dir,
+        args.output,
+        series_uid=args.series_uid,
+        injection_time=args.injection_time,
+    )
+    print(f"  output: {res['path']}  shape={res['shape']}")
+    if res["missing_bids_keys"]:
+        print(f"  PET-BIDS keys to fill in: {', '.join(res['missing_bids_keys'])}")
+
+
+def _run_decay(args: argparse.Namespace) -> None:
+    import importlib
+
+    decay = importlib.import_module("pet_suite.preprocessing.decay")
+    res = decay.set_decay_correction(
+        args.input,
+        args.outdir,
+        corrected=not args.remove,
+        reference_time=args.reference_time,
+        half_life=args.half_life,
+    )
+    state = "removed" if args.remove else f"to {args.reference_time:g} s"
+    print(
+        f"  decay correction {state}; factors {res['factors'].min():.4g}–{res['factors'].max():.4g}"
+    )
+    print(f"  output: {res['path']}")
+
+
+def _run_suv(args: argparse.Namespace) -> None:
+    import importlib
+
+    suv = importlib.import_module("pet_suite.quant.static.suv")
+    res = suv.compute_suv(
+        args.input,
+        args.outdir,
+        normalization=args.normalization,
+        injected_dose=args.dose,
+        injected_dose_units=args.dose_units,
+        body_weight=args.weight,
+        height_cm=args.height,
+        sex=args.sex,
+        lbm_formula=args.lbm_formula,
+    )
+    _print_stats(f"SUV ({res['units']})", res["image"])
+    print(f"  output: {res['path']}")
 
 
 def _run_pipeline(args: argparse.Namespace) -> None:
@@ -191,7 +320,10 @@ def _run_pipeline(args: argparse.Namespace) -> None:
 
 
 _HANDLERS = {
+    "dicom": _run_dicom,
     "frames": _run_frames,
+    "decay": _run_decay,
+    "suv": _run_suv,
     "run": _run_pipeline,
 }
 

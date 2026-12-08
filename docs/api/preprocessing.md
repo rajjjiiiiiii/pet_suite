@@ -1,5 +1,7 @@
 # Preprocessing
 
-Frame timing and frame averaging for dynamic PET.
+Frame timing, frame averaging and decay correction for PET.
 
 ::: pet_suite.preprocessing.frames
+
+::: pet_suite.preprocessing.decay

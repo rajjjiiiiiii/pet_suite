@@ -106,7 +106,7 @@ pet_suite/
 | Phase | Version | Content | Source to port |
 |---|---|---|---|
 | **0. Scaffold** | 0.1.0 | Repo, pyproject, uv.lock, setup.sh, CI, pre-commit, mkdocs skeleton, LICENSE, CHANGELOG, `_version`, lazy `__init__`, `core/{io,provenance,parallel,fitting}` copied + tests, CLI with `--version` | mri_suite |
-| **1. PET I/O and units** | 0.2.0 | `core/{units,tracers}`, `io/dicom_bridge` (PET tags), PET-BIDS sidecars, ECAT, decay correction, frame summing, SUV | new |
+| **1. PET I/O and units** | 0.2.0 | `core/{units,tracers}`, `io/pet_dicom` (PET DICOM → NIfTI + PET-BIDS), decay correction, frame averaging, SUV. ECAT moved to a later phase (needs real ECAT files to validate geometry) | new |
 | **2. Static brain quantification** | 0.3.0 | Reference regions, SUVR, regional tables, z-scores, QC overlay + report; Centiloid/CenTauR from published GAAIN methods (optional, later) | new (CenTauR/Emory projects deliberately not used) |
 | **3. MR-based preprocessing** | 0.4.0 | `pet-suite[mri]` extra; PET→T1 coreg, T1→MNI via mri_suite, inter-frame motion, smoothing to common resolution, MR-less template path | mri_suite.registration |
 | **4. Partial-volume correction** | 0.5.0 | GTM, MG, RBV, iterative Yang; validated on synthetic phantoms | new |
@@ -142,6 +142,8 @@ changed, then a release-notes PR and a `vX.Y.Z` tag.
 
 ## 6. Status
 
-Phase 0 in progress: scaffold the repo by copying mri_suite's tooling and core, renaming,
+Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Next: phase 2, static brain quantification.
+
+Phase 0 was: scaffold the repo by copying mri_suite's tooling and core, renaming,
 and getting `uv sync --locked --extra dev && uv run pytest` and
 `uv run mkdocs build --strict` green locally before the first commit.

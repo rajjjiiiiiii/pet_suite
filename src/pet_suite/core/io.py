@@ -21,6 +21,7 @@ change at the call sites.  A plain tuple origin still works (identity direction)
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -125,6 +126,23 @@ def sidecar_path(image_path: str | Path) -> Path:
     else:
         name = p.stem
     return p.with_name(f"{name}.json")
+
+
+def derivative_name(source: str | Path, desc: str) -> str:
+    """
+    BIDS derivative file name for ``source`` with a ``desc-`` label.
+
+    ``sub-01_trc-FDG_pet.nii.gz`` -> ``sub-01_trc-FDG_desc-<desc>_pet.nii.gz``;
+    an existing ``desc-`` entity is replaced; a name without a ``_pet`` suffix
+    gets ``_desc-<desc>`` appended.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9]+", desc):
+        raise ValueError(f"desc must be alphanumeric (a BIDS label), got {desc!r}")
+    name = re.sub(r"\.nii(\.gz)?$", "", Path(source).name)
+    name = re.sub(r"_desc-[A-Za-z0-9]+", "", name)
+    if name.endswith("_pet"):
+        return f"{name[: -len('_pet')]}_desc-{desc}_pet.nii.gz"
+    return f"{name}_desc-{desc}.nii.gz"
 
 
 def load_sidecar(image_path: str | Path) -> dict[str, Any]:
