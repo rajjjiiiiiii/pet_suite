@@ -1,0 +1,33 @@
+# Example cohort pipeline:  pet-suite run examples/pipeline.yaml --dry-run
+#
+# Makes static images from dynamic PET for every subject (and session) in a
+# BIDS dataset.  Outputs go to <root>/derivatives/pet-suite/
+# <subject>[/<session>]/<step>/, each with a provenance.json; rerunning skips
+# steps whose inputs and settings have not changed.
+#
+# Placeholders: {root} {output} {subject} {session} {subject_dir} {prefix}
+#               {steps[NAME]}  (output folder of an earlier step)
+# See `python -c "import pet_suite.pipeline as p; help(p)"` for the full format.
+
+name: static-images
+root: /path/to/bids_dataset          # relative paths are taken from this file's folder
+# output: /path/to/bids_dataset/derivatives/pet-suite
+# subjects: [sub-01, sub-02]         # default: every sub-* folder in root
+# sessions: [ses-baseline]           # default: every ses-* folder
+
+steps:
+  - name: amyloid
+    function: preprocessing.frames.average_frames
+    inputs:
+      input_image: "{subject_dir}/pet/{prefix}_trc-PiB_pet.nii.gz"
+    params:
+      start: 3000                    # seconds from TimeZero (50 min)
+      end: 4200                      # 70 min
+
+  - name: fdg
+    function: preprocessing.frames.average_frames
+    inputs:
+      input_image: "{subject_dir}/pet/{prefix}_*FDG_pet.nii.gz"   # glob: must match one file
+    params:
+      start: 1800
+      end: 3600

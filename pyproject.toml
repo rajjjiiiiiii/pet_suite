@@ -1,0 +1,123 @@
+[project]
+name = "pet-suite"
+dynamic = ["version"]  # single source of truth: git tags (vX.Y.Z) via hatch-vcs
+description = "Quantitative PET suite: PET-BIDS I/O, frame handling and cohort pipelines, with SUV/SUVR, partial-volume correction and kinetic modelling to follow"
+readme = "README.md"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.14"  # <3.14: matches mri-suite (antspyx wheel availability)
+keywords = [
+    "PET", "quantitative PET", "neuroimaging", "medical imaging", "SUV", "SUVR",
+    "kinetic modelling", "partial volume correction", "NIfTI", "BIDS", "PET-BIDS",
+]
+classifiers = [
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Healthcare Industry",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Topic :: Scientific/Engineering :: Image Processing",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+]
+
+dependencies = [
+    # ── Core numerics ───────────────────────────────────────────────────────
+    "numpy>=2.0",
+    "numpy>=2.1; python_version >= '3.13'",  # 2.1 is the first numpy built for Py3.13
+    "scipy>=1.13",
+
+    # ── Neuroimaging I/O ─────────────────────────────────────────────────────
+    # Same antspyx pins as mri-suite, so the optional [mri] extra can co-install.
+    # Py3.12: <0.6 keeps pre-built wheels for macOS 12 x86_64 (0.6.x needs macOS 13+).
+    # Py3.13: antspyx>=0.6.1 is the first release with cp313 wheels.
+    "antspyx>=0.4.2,<0.6; python_version < '3.13'",
+    "antspyx>=0.6.1; python_version >= '3.13'",
+    "nibabel>=5.2",         # header inspection, ECAT (phase 1)
+
+    # ── Tabular data / cohort summaries ─────────────────────────────────────
+    "pandas>=2.0",
+
+    # ── Parallel voxel-wise fitting (pet_suite.core.parallel) ───────────────
+    "joblib>=1.4",
+
+    # ── Pipeline files (pet_suite.pipeline) ─────────────────────────────────
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# Jupyter / notebook support
+notebook = [
+    "ipykernel>=6.29",
+    "ipywidgets>=8.1",
+    "jupyterlab>=4.2",
+]
+
+# Development and testing
+dev = [
+    "pytest>=8.2",
+    "pytest-cov>=5.0",
+    "ruff>=0.4",
+    "mypy>=1.10",
+    "ipykernel>=6.29",
+    "pre-commit>=3.7",
+    "nbstripout>=0.7",
+]
+
+# Documentation site (mkdocs.yml; `uv run mkdocs serve`)
+docs = [
+    "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.26",
+]
+
+[project.urls]
+Homepage = "https://github.com/rajjjiiiiiii/pet_suite"
+Documentation = "https://rajjjiiiiiii.github.io/pet_suite/"
+Changelog = "https://github.com/rajjjiiiiiii/pet_suite/blob/master/CHANGELOG.md"
+Issues = "https://github.com/rajjjiiiiiii/pet_suite/issues"
+
+[project.scripts]
+pet-suite = "pet_suite.__main__:main"
+
+[build-system]
+requires = ["hatchling", "hatch-vcs"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+# Used only when building outside a git checkout (e.g. from a bare tarball).
+raw-options = { fallback_version = "0.0.0+unknown" }
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pet_suite"]
+
+[tool.uv]
+index-url = "https://pypi.org/simple"
+
+# ── Tool config ───────────────────────────────────────────────────────────────
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# Compact test style (several asserts per line, throwaway results) is fine in tests.
+"tests/**" = ["E701", "E702", "F841"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_return_any = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts   = "-v --tb=short --import-mode=importlib"
+markers = [
+    "slow: long-running tests (deselect with -m 'not slow')",
+]

@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# uv / venv
+.venv/
+venv/
+env/
+pet_suite_environment/
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Data (never commit patient data)
+data/
+*.nii
+*.nii.gz
+*.dcm
+*.IMA
+*.v
+*.hdr
+*.img
+*.mnc
+*.mnc.gz
+
+# Misc
+.DS_Store
+*.log
+*.tmp
+.env
+
+# Local, per-machine tool settings
+.claude/settings.local.json
+
+# Test / coverage artefacts
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.ruff_cache/
+.mypy_cache/
+
+# CLI default output directory
+output/
+site/
