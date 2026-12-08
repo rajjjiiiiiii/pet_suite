@@ -145,7 +145,7 @@ changed, then a release-notes PR and a `vX.Y.Z` tag.
 
 ## 6. Status
 
-Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 done (v0.3.0): labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR). Phase 3 (v0.4.0, in review): motion correction, smoothing to a common resolution, PET-to-T1w coregistration, template registration, labels and atlases onto the PET grid. Next: phase 4, partial-volume correction.
+Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 done (v0.3.0): labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR). Phase 3 done (v0.4.0): motion correction, smoothing to a common resolution, PET-to-T1w coregistration, template registration, labels and atlases onto the PET grid. Next: phase 4, partial-volume correction.
 
 Phase 0 was: scaffold the repo by copying mri_suite's tooling and core, renaming,
 and getting `uv sync --locked --extra dev && uv run pytest` and
