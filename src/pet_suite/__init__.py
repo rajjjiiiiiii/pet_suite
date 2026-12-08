@@ -7,10 +7,12 @@ pet_suite.core           — shared I/O, provenance, parallel voxel-wise fitting
                             radionuclides and tracers, units
 pet_suite.io             — PET DICOM to NIfTI with a PET-BIDS sidecar
 pet_suite.preprocessing  — frame timing and averaging, decay correction
-pet_suite.quant          — quantification (SUV)
+pet_suite.segmentation   — label images on the PET grid, reference regions
+pet_suite.quant          — quantification (SUV, SUVR, regional tables, z-scores)
+pet_suite.qc             — QC overlays and HTML reports
 
-More subpackages (SUVR, partial-volume correction, kinetic modelling,
-oncology, QC) arrive in later releases; see PLAN.md.
+More subpackages (partial-volume correction, kinetic modelling, oncology)
+arrive in later releases; see PLAN.md.
 
 Top-level convenience names
 ---------------------------
@@ -58,6 +60,25 @@ _EXPORTS: dict[str, list[str | tuple[str, str]]] = {
         "compute_suv",
         "lean_body_mass",
     ],
+    "pet_suite.quant.static.suvr": [
+        "compute_suvr",
+    ],
+    "pet_suite.quant.static.regional": [
+        "regional_stats",
+        "regional_table",
+    ],
+    "pet_suite.quant.static.zscore": [
+        "build_normal_database",
+        "zscore_map",
+        "zscore_table",
+    ],
+    "pet_suite.segmentation.labels": [
+        "labels_to_grid",
+        "read_label_table",
+    ],
+    "pet_suite.qc.report": [
+        "write_report",
+    ],
     "pet_suite.preprocessing.frames": [
         "FrameTiming",
         "average_frames",
@@ -72,7 +93,7 @@ for _mod, _names in _EXPORTS.items():
         _LAZY[_public] = (_mod, _attr)
 del _mod, _names, _entry, _public, _attr
 
-_SUBPACKAGES = frozenset({"core", "io", "preprocessing", "quant"})
+_SUBPACKAGES = frozenset({"core", "io", "preprocessing", "qc", "quant", "segmentation"})
 
 
 def __getattr__(name: str) -> Any:

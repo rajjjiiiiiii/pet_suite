@@ -127,6 +127,18 @@ def frame_timing(
     return FrameTiming.from_sidecar(load_sidecar(image))
 
 
+def _tracer_window(image: Path) -> tuple[float, float]:
+    from pet_suite.core.tracers import tracer
+
+    name = load_sidecar(image).get("TracerName")
+    if not name:
+        raise ValueError("tracer_window=True but the sidecar has no TracerName")
+    window = tracer(name).suvr_window_s
+    if window is None:
+        raise ValueError(f"no standard SUVR window is known for {name!r}; give start and end")
+    return window
+
+
 def average_frames(
     input_image: str | Path,
     outdir: str | Path | None = None,
@@ -136,6 +148,7 @@ def average_frames(
     frame_start: Sequence[float] | None = None,
     frame_duration: Sequence[float] | None = None,
     desc: str = "avg",
+    tracer_window: bool = False,
 ) -> dict[str, Any]:
     """
     Duration-weighted mean of the frames of a dynamic PET image in a time window.
@@ -153,6 +166,10 @@ def average_frames(
         Frame timing in seconds; default: read from the image's JSON sidecar.
     desc
         BIDS ``desc-`` label of the output file.
+    tracer_window
+        Use the tracer's standard SUVR window (from ``TracerName`` in the
+        sidecar; see :data:`pet_suite.core.tracers.SUVR_WINDOW_SOURCES`)
+        instead of ``start`` / ``end``.
 
     Returns
     -------
@@ -174,6 +191,10 @@ def average_frames(
     if data.ndim != 4:
         raise ValueError(f"expected a 3-D or 4-D image, got {data.ndim}-D")
 
+    if tracer_window:
+        if start is not None or end is not None:
+            raise ValueError("give either tracer_window=True or start/end, not both")
+        start, end = _tracer_window(input_image)
     timing = frame_timing(input_image, frame_start=frame_start, frame_duration=frame_duration)
     if timing.n_frames != data.shape[3]:
         raise ValueError(f"image has {data.shape[3]} frames but the timing lists {timing.n_frames}")
@@ -217,6 +238,7 @@ def average_frames(
                     "frame_start": frame_start,
                     "frame_duration": frame_duration,
                     "desc": desc,
+                    "tracer_window": tracer_window,
                 },
             ),
         )

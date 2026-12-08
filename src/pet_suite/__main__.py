@@ -9,6 +9,8 @@ Subcommands
   frames   Average the frames of a dynamic PET image over a time window
   decay    Apply, remove or re-reference decay correction
   suv      SUV image (body weight, lean body mass or body surface area)
+  suvr     SUVR image against a reference region
+  regions  Regional statistics table within a label image
   run      Run a YAML pipeline over a cohort (see ``pet_suite.pipeline``)
 """
 
@@ -84,6 +86,11 @@ def _add_frames(sub, parent):
         "--frame-duration", type=float, nargs="+", metavar="S", help="Frame durations (s)."
     )
     p.add_argument("--desc", default="avg", help="BIDS desc- label (default: %(default)s).")
+    p.add_argument(
+        "--tracer-window",
+        action="store_true",
+        help="Use the tracer's standard SUVR window (from TracerName) instead of --start/--end.",
+    )
     return p
 
 
@@ -158,6 +165,55 @@ def _add_suv(sub, parent):
     return p
 
 
+def _add_suvr(sub, parent):
+    p = sub.add_parser(
+        "suvr",
+        parents=[parent],
+        help="SUVR image against a reference region.",
+        description=(
+            "Divide a static PET image by the mean of a reference region, given as a "
+            "named region / label ids in a label image on the PET grid (--labels, "
+            "--reference) or as a mask (--reference-mask)."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  pet-suite suvr pib_avg.nii.gz --labels aseg_petgrid.nii.gz "
+            "--reference whole_cerebellum\n"
+            "  pet-suite suvr fdg.nii.gz --labels aseg.nii.gz --reference 16\n"
+            "  pet-suite suvr pet.nii.gz --reference-mask ref.nii.gz --erode-mm 4"
+        ),
+    )
+    p.add_argument("input", help="Static (3-D) PET NIfTI.")
+    p.add_argument("--labels", help="Label image on the PET grid.")
+    p.add_argument(
+        "--reference",
+        nargs="+",
+        default=["cerebellar_gray"],
+        help="Named region (cerebellar_gray, whole_cerebellum, brainstem, cerebral_white) "
+        "or label ids (default: %(default)s).",
+    )
+    p.add_argument("--reference-mask", help="Binary reference mask on the PET grid.")
+    p.add_argument("--erode-mm", type=float, default=0.0, help="Erode the reference (mm).")
+    p.add_argument("--statistic", choices=["mean", "median"], default="mean")
+    p.add_argument("--no-qc", action="store_true", help="Skip the QC overlay PNG.")
+    return p
+
+
+def _add_regions(sub, parent):
+    p = sub.add_parser(
+        "regions",
+        parents=[parent],
+        help="Regional statistics table within a label image.",
+        description="Mean, SD, median, min, max, voxels and volume per label (TSV).",
+    )
+    p.add_argument("input", help="3-D image (SUV, SUVR, Bq/mL...).")
+    p.add_argument("labels", help="Label image on the same grid.")
+    p.add_argument("--label-table", help="BIDS *_dseg.tsv or FreeSurfer LUT naming the labels.")
+    p.add_argument("--desc", help="Optional desc- label for the table name.")
+    return p
+
+
 def _add_run(sub):
     p = sub.add_parser(
         "run",
@@ -211,6 +267,8 @@ def build_parser() -> argparse.ArgumentParser:
     _add_frames(sub, parent)
     _add_decay(sub, parent)
     _add_suv(sub, parent)
+    _add_suvr(sub, parent)
+    _add_regions(sub, parent)
     _add_run(sub)
     return parser
 
@@ -232,6 +290,7 @@ def _run_frames(args: argparse.Namespace) -> None:
         frame_start=args.frame_start,
         frame_duration=args.frame_duration,
         desc=args.desc,
+        tracer_window=args.tracer_window,
     )
     lo, hi = result["window"]
     print(f"  averaged {len(result['frames'])} frame(s), {lo:g}–{hi:g} s")
@@ -291,6 +350,42 @@ def _run_suv(args: argparse.Namespace) -> None:
     print(f"  output: {res['path']}")
 
 
+def _run_suvr(args: argparse.Namespace) -> None:
+    import importlib
+
+    suvr = importlib.import_module("pet_suite.quant.static.suvr")
+    ref = args.reference
+    reference = ref[0] if len(ref) == 1 and not ref[0].isdigit() else [int(r) for r in ref]
+    res = suvr.compute_suvr(
+        args.input,
+        args.outdir,
+        labels=args.labels,
+        reference=reference,
+        reference_mask=args.reference_mask,
+        erode_mm=args.erode_mm,
+        statistic=args.statistic,
+        qc=not args.no_qc,
+    )
+    r = res["reference"]
+    print(
+        f"  reference {args.statistic}: {r['value']:.6g} ({r['n_voxels']} voxels, CV {r['cv']:.1%})"
+    )
+    _print_stats("SUVR", res["image"])
+    print(f"  output: {res['path']}")
+    if res["qc_png"]:
+        print(f"  QC: {res['qc_png']}")
+
+
+def _run_regions(args: argparse.Namespace) -> None:
+    import importlib
+
+    regional = importlib.import_module("pet_suite.quant.static.regional")
+    res = regional.regional_table(
+        args.input, args.labels, args.outdir, label_table=args.label_table, desc=args.desc
+    )
+    print(f"  {len(res['table'])} regions -> {res['path']}")
+
+
 def _run_pipeline(args: argparse.Namespace) -> None:
     import logging
 
@@ -324,6 +419,8 @@ _HANDLERS = {
     "frames": _run_frames,
     "decay": _run_decay,
     "suv": _run_suv,
+    "suvr": _run_suvr,
+    "regions": _run_regions,
     "run": _run_pipeline,
 }
 

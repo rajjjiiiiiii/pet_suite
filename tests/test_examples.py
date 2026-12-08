@@ -233,6 +233,7 @@ def test_example_matches_api(src):
 SELF_CONTAINED = [
     "01_frame_averaging.py",
     "02_decay_and_suv.py",
+    "03_suvr_regions_zscores.py",
 ]
 
 

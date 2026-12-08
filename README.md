@@ -8,9 +8,11 @@ NIfTI I/O, a provenance record on every output, parallel voxel-wise fitting
 and resumable YAML cohort pipelines over BIDS datasets.
 
 Today it converts PET DICOM to NIfTI with PET-BIDS metadata, handles frame
-timing, frame averaging and decay correction, and computes SUV (body weight,
-lean body mass, body surface area).  SUVR, partial-volume correction, kinetic
-modelling, oncology metrics and QC follow; see [PLAN.md](PLAN.md).
+timing, frame averaging and decay correction, computes SUV (body weight, lean
+body mass, body surface area) and SUVR against reference regions, builds
+regional tables and z-scores against a normal database, and writes QC figures
+and HTML reports.  MR-based registration, partial-volume correction, kinetic
+modelling and oncology metrics follow; see [PLAN.md](PLAN.md).
 Managed with [uv](https://docs.astral.sh/uv/) for reproducible environments.
 
 Documentation: [rajjjiiiiiii.github.io/pet_suite](https://rajjjiiiiiii.github.io/pet_suite/).
@@ -87,8 +89,10 @@ pet_suite/
   pipeline         YAML cohort pipelines (`pet-suite run`)
   io/              pet_dicom (PET DICOM -> NIfTI + PET-BIDS JSON)
   preprocessing/   frames (frame timing, averaging), decay (decay correction)
+  segmentation/    labels (label images on the PET grid, reference regions, label tables)
   quant/
-    static/        suv (SUVbw, SUL, SUVbsa)
+    static/        suv (SUVbw, SUL, SUVbsa), suvr, regional (tables), zscore
+  qc/              overlay (PNG outlines), report (self-contained HTML)
 ```
 
 | Module | What it does |
@@ -103,16 +107,32 @@ pet_suite/
 | `preprocessing.frames` | `FrameTiming` from PET-BIDS sidecars; `average_frames` for static images |
 | `preprocessing.decay` | `set_decay_correction`: apply, remove or re-reference decay correction |
 | `quant.static.suv` | `compute_suv`: SUVbw, SUL (Janmahasatian or James LBM), SUVbsa (Du Bois) |
+| `segmentation.labels` | Label images on the PET grid (`labels_to_grid`), named FreeSurfer reference regions, erosion in mm, BIDS/FreeSurfer label tables |
+| `quant.static.suvr` | `compute_suvr`: SUVR against a named region, label ids or a mask, with a QC overlay |
+| `quant.static.regional` | `regional_table`: n, volume, mean, SD, median, min, max per label and merged region (TSV) |
+| `quant.static.zscore` | `build_normal_database`, `zscore_map` (voxel-wise), `zscore_table` (regional) |
+| `qc.overlay`, `qc.report` | Mask outlines over PET slices (PNG); self-contained HTML reports |
 
 Top-level names load lazily: `from pet_suite import average_frames` works, and
 `import pet_suite` does not import ANTs until a function needs it.
 
-**Command line:** `pet-suite dicom`, `frames`, `decay`, `suv` and `run`;
+**Command line:** `pet-suite dicom`, `frames`, `decay`, `suv`, `suvr`,
+`regions` and `run`;
 `pet-suite <subcommand> --help` for each.  A typical static scan:
 
 ```bash
 pet-suite dicom /data/dicom/sub01 bids/sub-01/pet/sub-01_trc-FDG_pet.nii.gz
 pet-suite suv bids/sub-01/pet/sub-01_trc-FDG_pet.nii.gz --outdir derivatives/suv
+```
+
+and an amyloid SUVR, with a FreeSurfer `aseg` already on the PET grid:
+
+```bash
+pet-suite frames sub-01_trc-PiB_pet.nii.gz --tracer-window --outdir derivatives/static
+pet-suite suvr derivatives/static/sub-01_trc-PiB_desc-avg_pet.nii.gz \
+    --labels aseg_petgrid.nii.gz --reference whole_cerebellum --outdir derivatives/suvr
+pet-suite regions derivatives/suvr/sub-01_trc-PiB_desc-SUVR_pet.nii.gz aseg_petgrid.nii.gz \
+    --label-table FreeSurferColorLUT.txt --outdir derivatives/suvr
 ```
 <!-- --8<-- [end:overview] -->
 
@@ -284,6 +304,75 @@ suv = compute_suv(res["path"], "derivatives/suv")
 sul = compute_suv(res["path"], "derivatives/suv", normalization="lbm",
                   height_cm=175, sex="M")
 ```
+
+### Label images and reference regions
+
+Measurements happen on the PET grid.  A label image (FreeSurfer `aseg`, an
+atlas) must match the PET image's shape, spacing, origin and orientation;
+otherwise pet_suite refuses it rather than guessing.  `labels_to_grid`
+resamples labels that are already aligned with the PET (same subject space)
+onto its grid with nearest-label interpolation; it does not register.
+
+Named reference regions use FreeSurfer `aseg` labels:
+
+| Name | Labels |
+|---|---|
+| `cerebellar_gray` | 8, 47 |
+| `whole_cerebellum` | 7, 8, 46, 47 |
+| `brainstem` | 16 (aseg has no separate pons) |
+| `cerebral_white` | 2, 41 (usually eroded) |
+
+or give label ids, or a binary mask.  `erode_mm` erodes by physical distance
+(Euclidean, voxel size aware; the volume edge counts as outside).
+
+### SUVR
+
+$$
+\mathrm{SUVR}(x) = C(x) / \bar{C}_\mathrm{ref}
+$$
+
+`compute_suvr` (`pet-suite suvr`) divides a static image by the mean (or
+median) of the reference region and records the reference value, units, voxel
+count and coefficient of variation in the sidecar, plus a QC PNG of the region
+over the PET.  It needs a 3-D image: average the tracer's window first.
+`average_frames(..., tracer_window=True)` (`pet-suite frames --tracer-window`)
+uses the standard window for the tracer in `TracerName`:
+
+| Tracer | Window (min) | Source |
+|---|---|---|
+| PiB | 50–70 | Centiloid project (Klunk 2015) |
+| florbetapir | 50–60 | Navitsky 2018 |
+| florbetaben | 90–110 | Rowe 2017 |
+| flutemetamol | 90–110 | Battle 2018 |
+| NAV4694 | 50–70 | Rowe 2016 |
+| flortaucipir | 80–100 | prescribing information |
+| MK-6240 | 90–110 | common practice |
+
+Check these against your study protocol.
+
+### Regional tables
+
+`regional_table` (`pet-suite regions`) gives, per label and per merged region
+(`regions={"cortex": [3, 42]}`), the voxel count, volume (mL), mean, SD (n−1),
+median, minimum and maximum of the finite values.  Merged regions pool voxels
+(a voxel-weighted mean).  Names come from a BIDS `*_dseg.tsv` or a FreeSurfer
+colour LUT.  The TSV gets a JSON sidecar with units and provenance.
+
+### Z-scores
+
+`build_normal_database` makes voxel-wise mean and SD (n−1) images from at least
+three controls on one grid and in one unit; `zscore_map` gives
+`z = (v − μ) / σ` (NaN where σ is not above `min_sd`, optionally masked).
+`zscore_table` does the same for regional tables, matching regions by name.
+Negative z means lower uptake than the controls.  Controls and subject must
+match in tracer, window, reconstruction, reference region and space.
+
+### QC
+
+`plot_overlay` draws a mask outline over three orthogonal PET slices through
+the mask's centre (voxel grid, aspect-correct).  `write_report` writes a
+self-contained HTML page (figures embedded) from sections of text, figures and
+tables.
 <!-- --8<-- [end:methods] -->
 
 ---
@@ -349,6 +438,8 @@ uv run mkdocs build --strict  # docs (needs --extra docs)
 | `test_tracers_units.py` | radionuclide and tracer spellings, half-life resolution, unit conversion |
 | `test_decay.py` | decay factors recover the activity at reference; apply / re-reference / remove round trip |
 | `test_suv.py` | SUVbw, SUL, SUVbsa against hand calculations; refusing incomplete inputs |
+| `test_static_quant.py` | label phantom: grid checks, erosion in mm, label tables, `labels_to_grid`, SUVR (named, ids, mask, eroded, median), tracer windows, regional tables, normal database and z-scores, CLI |
+| `test_qc.py` | overlay PNGs (backend untouched), HTML reports (embedded, escaped) |
 | `test_pet_dicom.py` | synthetic oblique 2-frame series: values, per-slice scaling, geometry (vs ANTs and nibabel), timing, decay modes, CLI chain |
 | `test_pipeline.py` | subject discovery, validation, resume, summary, CLI |
 | `test_docs.py` | every module is in the API reference; README sections exist |
@@ -369,6 +460,7 @@ build, and a package build.
 | antspyx | NIfTI I/O with full geometry; registration (later) |
 | nibabel | header inspection |
 | pydicom | PET DICOM reading |
+| matplotlib | QC figures |
 | pandas | pipeline summaries, regional tables |
 | joblib | parallel voxel-wise fits |
 | pyyaml | pipeline files |
@@ -381,7 +473,11 @@ Exact versions are pinned in `uv.lock`.
 ## Known limitations
 <!-- --8<-- [start:limitations] -->
 
-- No SUVR, partial-volume correction or kinetic models yet.
+- No registration yet: label images must already be aligned with the PET
+  (phase 3 adds PET-to-MRI and template registration).
+- No partial-volume correction or kinetic models yet.
+- No Centiloid or CenTauR conversion.
+- QC slices follow the voxel grid; oblique images are not reoriented.
 - DICOM: enhanced multi-frame PET objects and unevenly spaced slices are not
   read.  Frame start times come from each frame's acquisition time; check them
   against the scanner's protocol on your first series from a new scanner, as
@@ -408,6 +504,10 @@ Exact versions are pinned in `uv.lock`.
 - James W.P.T. *Research on obesity.* HMSO, London (1976).
 - Du Bois D., Du Bois E.F. *A formula to estimate the approximate surface area
   if height and weight be known.* Arch Intern Med 17, 863–871 (1916).
+- Klunk W.E. et al. *The Centiloid Project: standardizing quantitative amyloid
+  plaque estimation by PET.* Alzheimer's & Dementia (2015).
+- Fischl B. et al. *Whole brain segmentation: automated labeling of
+  neuroanatomical structures in the human brain.* Neuron 33, 341–355 (2002).
 - DICOM PS3.3, C.8.9.4 *PET Image Module* (Units, DecayCorrection,
   DecayFactor, ImageIndex, ActualFrameDuration).
 <!-- --8<-- [end:references] -->

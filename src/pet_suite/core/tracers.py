@@ -5,9 +5,9 @@ One place for the physical constants and names every PET module needs:
 
 * :data:`RADIONUCLIDES` — half-lives of the positron emitters used in PET, in
   seconds (NNDC / NuDat 3 evaluated values; F-18 as most scanners use it).
-* :data:`TRACERS` — common tracers with their radionuclide, aliases and
-  target, so ``"AV45"``, ``"[18F]florbetapir"`` and ``"Amyvid"`` all resolve
-  to the same entry.
+* :data:`TRACERS` — common tracers with their radionuclide, aliases, target
+  and (where established) standard SUVR acquisition window, so ``"AV45"``,
+  ``"[18F]florbetapir"`` and ``"Amyvid"`` all resolve to the same entry.
 
 Lookups accept the spellings found in PET-BIDS sidecars and DICOM headers:
 ``"F18"``, ``"18F"``, ``"F-18"``, ``"^18^Fluorine"`` (DICOM code meaning) and
@@ -85,21 +85,31 @@ class Tracer:
     radionuclide: str  # key of RADIONUCLIDES
     target: str
     aliases: tuple[str, ...] = ()
+    #: Standard static (SUVR) acquisition window, minutes after injection, if
+    #: one is established (see :data:`SUVR_WINDOW_SOURCES`).
+    suvr_window_min: tuple[float, float] | None = None
 
     @property
     def half_life_s(self) -> float:
         return RADIONUCLIDES[self.radionuclide].half_life_s
 
+    @property
+    def suvr_window_s(self) -> tuple[float, float] | None:
+        """The SUVR window in seconds after injection, or ``None``."""
+        if self.suvr_window_min is None:
+            return None
+        return (self.suvr_window_min[0] * 60.0, self.suvr_window_min[1] * 60.0)
+
 
 _TRACER_LIST = [
     Tracer("FDG", "F18", "glucose metabolism", ("fludeoxyglucose", "fluorodeoxyglucose")),
-    Tracer("PiB", "C11", "amyloid", ("pittsburgh compound b", "pittsburgh compound-b")),
-    Tracer("florbetapir", "F18", "amyloid", ("AV45", "AV-45", "Amyvid")),
-    Tracer("florbetaben", "F18", "amyloid", ("FBB", "Neuraceq", "BAY94-9172")),
-    Tracer("flutemetamol", "F18", "amyloid", ("FMM", "Vizamyl", "GE067")),
-    Tracer("NAV4694", "F18", "amyloid", ("flutafuranol", "AZD4694")),
-    Tracer("flortaucipir", "F18", "tau", ("AV1451", "AV-1451", "T807", "FTP", "Tauvid")),
-    Tracer("MK6240", "F18", "tau", ("MK-6240", "florquinitau")),
+    Tracer("PiB", "C11", "amyloid", ("pittsburgh compound b", "pittsburgh compound-b"), (50, 70)),
+    Tracer("florbetapir", "F18", "amyloid", ("AV45", "AV-45", "Amyvid"), (50, 60)),
+    Tracer("florbetaben", "F18", "amyloid", ("FBB", "Neuraceq", "BAY94-9172"), (90, 110)),
+    Tracer("flutemetamol", "F18", "amyloid", ("FMM", "Vizamyl", "GE067"), (90, 110)),
+    Tracer("NAV4694", "F18", "amyloid", ("flutafuranol", "AZD4694"), (50, 70)),
+    Tracer("flortaucipir", "F18", "tau", ("AV1451", "AV-1451", "T807", "FTP", "Tauvid"), (80, 100)),
+    Tracer("MK6240", "F18", "tau", ("MK-6240", "florquinitau"), (90, 110)),
     Tracer("PI2620", "F18", "tau", ("PI-2620",)),
     Tracer("RO948", "F18", "tau", ("RO6958948", "RO-948")),
     Tracer("UCBJ", "C11", "synaptic density (SV2A)", ("UCB-J",)),
@@ -113,6 +123,19 @@ _TRACER_LIST = [
     Tracer("ammonia", "N13", "myocardial blood flow", ("NH3",)),
     Tracer("rubidium", "Rb82", "myocardial blood flow", ("RbCl", "rubidium chloride")),
 ]
+
+
+#: Where each SUVR window comes from.  Amyloid windows are the GAAIN Centiloid
+#: standard acquisitions; check them against your study protocol.
+SUVR_WINDOW_SOURCES = {
+    "PiB": "Klunk et al. 2015, Alzheimer's & Dementia (Centiloid project; 50-70 min)",
+    "florbetapir": "Navitsky et al. 2018, Alzheimer's & Dementia (50-60 min)",
+    "florbetaben": "Rowe et al. 2017, Eur J Nucl Med Mol Imaging (90-110 min)",
+    "flutemetamol": "Battle et al. 2018, EJNMMI Research (90-110 min)",
+    "NAV4694": "Rowe et al. 2016, J Nucl Med (50-70 min)",
+    "flortaucipir": "Tauvid prescribing information (scan 80-100 min after injection)",
+    "MK6240": "commonly used 90-110 min window; check your protocol",
+}
 
 
 def _tracer_key(name: str) -> str:
