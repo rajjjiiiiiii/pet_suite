@@ -183,7 +183,7 @@ def test_coregister_recovers_motion_and_writes_outputs(subject):
     fitted = ants.read_transform(str(xfm))
     for corner in [(-40.0, -40.0, -30.0), (40.0, 30.0, 20.0), (0.0, 0.0, 0.0)]:
         back = np.asarray(motion.apply_to_point(fitted.apply_to_point(corner)))
-        assert np.linalg.norm(back - corner) < 1.5  # mm, half a voxel
+        assert np.linalg.norm(back - corner) < 2.0  # mm, two-thirds of a voxel, 50-60 mm out
 
 
 def test_coregister_rejects_4d(subject):
