@@ -15,9 +15,8 @@ pet_suite.pvc            — partial-volume correction (GTM, Müller-Gärtner, R
 pet_suite.segmentation   — label images on the PET grid, reference regions
 pet_suite.quant          — quantification (SUV, SUVR, regional tables, z-scores,
                             kinetic modelling)
+pet_suite.oncology       — lesion segmentation, SUVpeak, MTV, TLG, PERCIST, Deauville
 pet_suite.qc             — QC overlays and HTML reports
-
-Oncology metrics arrive in a later release; see PLAN.md.
 
 Top-level convenience names
 ---------------------------
@@ -76,6 +75,18 @@ _EXPORTS: dict[str, list[str | tuple[str, str]]] = {
         "kinetic_table",
         "parametric_maps",
     ],
+    "pet_suite.oncology.segmentation": [
+        "segment_lesions",
+    ],
+    "pet_suite.oncology.metrics": [
+        "lesion_table",
+    ],
+    "pet_suite.oncology.percist": [
+        "percist",
+    ],
+    "pet_suite.oncology.deauville": [
+        "deauville",
+    ],
     "pet_suite.quant.static.suvr": [
         "compute_suvr",
     ],
@@ -131,7 +142,17 @@ for _mod, _names in _EXPORTS.items():
 del _mod, _names, _entry, _public, _attr
 
 _SUBPACKAGES = frozenset(
-    {"core", "io", "preprocessing", "qc", "pvc", "quant", "registration", "segmentation"}
+    {
+        "core",
+        "io",
+        "oncology",
+        "preprocessing",
+        "qc",
+        "pvc",
+        "quant",
+        "registration",
+        "segmentation",
+    }
 )
 
 

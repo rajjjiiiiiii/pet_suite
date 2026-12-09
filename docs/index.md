@@ -2,9 +2,11 @@
 
 A quantitative PET analysis suite, built the same way as mri-suite: geometry-
 preserving NIfTI I/O, a provenance record on every output, parallel voxel-wise
-fitting and resumable YAML cohort pipelines over BIDS datasets.  This early
-release covers frame timing and frame averaging; SUV/SUVR, partial-volume
-correction and kinetic modelling follow.
+fitting and resumable YAML cohort pipelines over BIDS datasets.  It covers
+PET DICOM conversion, frame timing and decay correction, SUV and SUVR,
+regional tables and z-scores, motion correction and registration,
+partial-volume correction, kinetic modelling, and oncology measures (lesion
+segmentation, SUVpeak, MTV, TLG, PERCIST, Deauville).
 
 --8<-- "README.md:research-use"
 
