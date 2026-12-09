@@ -90,7 +90,7 @@ pet_suite/
   core/            io (load/save with geometry + provenance), provenance, parallel,
                    tracers (radionuclides, tracer names), units
   pipeline         YAML cohort pipelines (`pet-suite run`)
-  io/              pet_dicom (PET DICOM -> NIfTI + PET-BIDS JSON)
+  io/              pet_dicom (PET DICOM -> NIfTI + PET-BIDS JSON), blood (input functions)
   preprocessing/   frames (frame timing, averaging), decay (decay correction),
                    motion (inter-frame motion correction), smoothing (common resolution)
   registration/    PET-to-MRI coregistration, template registration, applying transforms
@@ -98,6 +98,8 @@ pet_suite/
   segmentation/    labels (label images on the PET grid, reference regions, label tables)
   quant/
     static/        suv (SUVbw, SUL, SUVbsa), suvr, regional (tables), zscore
+    kinetic/       models, compartment (1TC, 2TC), graphical (Patlak, Logan, MA1,
+                   MRTM), reference (SRTM, SRTM2), tac (regional TACs), fit (files)
   qc/              overlay (PNG outlines), report (self-contained HTML)
 ```
 
@@ -110,6 +112,7 @@ pet_suite/
 | `core.tracers` | Radionuclide half-lives; tracer registry with aliases (`"AV45"` → florbetapir) |
 | `core.units` | Bq / kBq / MBq / mCi…, Bq/mL / kBq/cc / nCi/mL…, kg / lb |
 | `io.pet_dicom` | `pet_dicom_to_nifti`: one PET series → 3-D/4-D NIfTI + PET-BIDS sidecar |
+| `io.blood` | `read_blood`: plasma input from PET-BIDS blood TSVs (parent fraction, units); `image_derived_input` |
 | `preprocessing.frames` | `FrameTiming` from PET-BIDS sidecars; `average_frames` for static images |
 | `preprocessing.decay` | `set_decay_correction`: apply, remove or re-reference decay correction |
 | `preprocessing.motion` | `correct_motion`: rigid frame realignment, motion table with framewise displacement |
@@ -122,6 +125,11 @@ pet_suite/
 | `quant.static.suvr` | `compute_suvr`: SUVR against a named region, label ids or a mask, with a QC overlay |
 | `quant.static.regional` | `regional_table`: n, volume, mean, SD, median, min, max per label and merged region (TSV) |
 | `quant.static.zscore` | `build_normal_database`, `zscore_map` (voxel-wise), `zscore_table` (regional) |
+| `quant.kinetic.tac` | `regional_tacs`: mean of every frame per label (TSV) |
+| `quant.kinetic.fit` | `kinetic_table` (one model, every region), `parametric_maps` (voxel-wise) |
+| `quant.kinetic.compartment` | `fit_compartment`: 1TC, 2TC, irreversible 2TC with blood volume |
+| `quant.kinetic.graphical` | Patlak, Logan, MA1, Logan reference, MRTM, MRTM2 (vectorised) |
+| `quant.kinetic.reference` | SRTM (nonlinear, basis functions), SRTM2 |
 | `qc.overlay`, `qc.report` | Mask outlines over PET slices (PNG); self-contained HTML reports |
 
 Top-level names load lazily: `from pet_suite import average_frames` works, and
@@ -129,7 +137,7 @@ Top-level names load lazily: `from pet_suite import average_frames` works, and
 
 **Command line:** `pet-suite dicom`, `frames`, `decay`, `suv`, `suvr`,
 `regions`, `motion`, `smooth`, `coreg`, `template`, `warp`, `labels2pet`,
-`pvc` and `run`;
+`pvc`, `tacs`, `kinetic`, `parametric` and `run`;
 `pet-suite <subcommand> --help` for each.  A typical static scan:
 
 ```bash
@@ -418,6 +426,50 @@ labels: labels at PET resolution model region boundaries coarsely, and a
 wrong FWHM biases small regions (too small under-corrects, too large
 over-corrects).  Correction amplifies noise.
 
+### Kinetic modelling
+
+`pet_suite.quant.kinetic` fits models to decay-corrected dynamic images.
+Times are in minutes and rate constants in 1/min.  Models are evaluated on a
+1-second grid and averaged over each frame, so short early frames and long
+late frames are treated consistently; convolutions with exponentials are
+exact for inputs that are linear between samples.  Fits are weighted by frame
+duration by default.
+
+```bash
+pet-suite tacs sub-01_trc-X_pet.nii.gz sub-01_dseg.nii.gz --label-table dseg.tsv --outdir out
+pet-suite kinetic out/sub-01_trc-X_tacs.tsv --method 2tc --blood sub-01_recording-*_blood.tsv
+pet-suite kinetic out/sub-01_trc-X_tacs.tsv --method srtm --reference cerebellum
+pet-suite parametric sub-01_trc-X_pet.nii.gz --method logan --t-star 30 --blood sub-01_blood.tsv
+```
+
+- **Input function** (`read_blood`): PET-BIDS `*_blood.tsv` files, several
+  recordings combined (e.g. an autosampler and manual samples).  Parent
+  plasma = plasma × `metabolite_parent_fraction` (interpolated, 1 at t = 0);
+  units from the sidecars, converted to Bq/mL; whole blood for the blood
+  volume term (plasma if absent).  `image_derived_input` takes the mean of a
+  vessel mask per frame: whole blood, with no partial-volume, metabolite or
+  plasma/blood correction.
+- **Compartment models** (`1tc`, `2tc`, `2tci`): bounded weighted nonlinear
+  least squares from several starts, fitting the blood volume vB unless
+  fixed.  Outputs K1…k4, vB, VT (1TC: K1/k2; 2TC: K1/k2 (1 + k3/k4)), Ki for
+  2TCi (K1 k3/(k2 + k3)), standard errors and AIC.  A 2TC VT is NaN when the
+  fitted k4 is ~0; compare AIC across models.
+- **Graphical methods** with plasma input: Patlak (Ki), Logan (VT), MA1 (VT);
+  only frames with mid-time ≥ `t_star` are used.  Logan VT is biased low with
+  noise, increasingly so at voxel level; MA1 is less affected.
+- **Reference tissue**: SRTM (nonlinear for regions, basis functions for maps:
+  100 k2a values from 0.006 to 0.6 /min; `at_bound` marks fits at a grid
+  limit), SRTM2 and MRTM2 with fixed k2' (from MRTM or SRTM in a high-binding
+  region), MRTM, Logan reference (DVR).  BPND assumes the reference region has
+  no specific binding.
+- **Parametric maps** for the linear and basis-function methods, one NIfTI
+  per output (`…_desc-LoganVT_pet.nii.gz`, `…_desc-SRTMBPND_pet.nii.gz`).
+
+Compartment and plasma-input methods need the image and the blood in
+activity-concentration units (Bq/mL, kBq/cc …); SUV images cannot be used.
+Reference methods need no units.  Images marked not decay corrected are
+refused.
+
 ### Label images and reference regions
 
 Measurements happen on the PET grid.  A label image (FreeSurfer `aseg`, an
@@ -595,7 +647,11 @@ Exact versions are pinned in `uv.lock`.
   `ITK_GLOBAL_DEFAULT_NUMBER_OF_THREADS=1` when that matters.
 - Smoothing FWHMs are along the voxel axes; for oblique images with
   anisotropic resolution these are not the scanner axes.
-- No kinetic models yet.
+- Kinetic modelling: no delay or dispersion fitting of the input function,
+  no metabolite model fitting (parent fractions are interpolated), no
+  plasma/blood ratio model; the image-derived input is uncorrected whole
+  blood.  Compartment models are regional only (no voxel-wise 1TC/2TC maps),
+  and there are no spectral analysis or Bayesian methods.
 - Partial-volume correction works on the PET grid with a stationary Gaussian
   PSF and 3-D images; no higher-resolution label grid, no spatially varying
   PSF, no Richardson-Lucy deconvolution, no dynamic (4-D) GTM yet.
@@ -652,6 +708,32 @@ Exact versions are pinned in `uv.lock`.
   oncology.* Phys Med Biol 57(21), R119–R159 (2012).
 - Mattes D. et al. *PET-CT image registration in the chest using free-form
   deformations.* IEEE Trans Med Imaging 22(1), 120–128 (2003).
+- Feng D., Huang S.-C., Wang X. *Models for computer simulation studies of
+  input functions for tracer kinetic modeling with positron emission
+  tomography.* Int J Biomed Comput 32(2), 95–110 (1993).
+- Patlak C.S., Blasberg R.G., Fenstermacher J.D. *Graphical evaluation of
+  blood-to-brain transfer constants from multiple-time uptake data.* J Cereb
+  Blood Flow Metab 3(1), 1–7 (1983).
+- Logan J. et al. *Graphical analysis of reversible radioligand binding from
+  time-activity measurements applied to [N-11C-methyl]-(-)-cocaine PET
+  studies in human subjects.* J Cereb Blood Flow Metab 10(5), 740–747 (1990).
+- Logan J. et al. *Distribution volume ratios without blood sampling from
+  graphical analysis of PET data.* J Cereb Blood Flow Metab 16(5), 834–840
+  (1996).
+- Ichise M., Toyama H., Innis R.B., Carson R.E. *Strategies to improve
+  neuroreceptor parameter estimation by linear regression analysis.* J Cereb
+  Blood Flow Metab 22(10), 1271–1281 (2002).
+- Ichise M. et al. *Linearized reference tissue parametric imaging methods:
+  application to [11C]DASB positron emission tomography studies of the
+  serotonin transporter in human brain.* J Cereb Blood Flow Metab 23(9),
+  1096–1112 (2003).
+- Lammertsma A.A., Hume S.P. *Simplified reference tissue model for PET
+  receptor studies.* NeuroImage 4(3), 153–158 (1996).
+- Gunn R.N. et al. *Parametric imaging of ligand-receptor binding in PET using
+  a simplified reference region model.* NeuroImage 6(4), 279–287 (1997).
+- Wu Y., Carson R.E. *Noise reduction in the simplified reference tissue model
+  for neuroreceptor functional imaging.* J Cereb Blood Flow Metab 22(12),
+  1440–1452 (2002).
 - DICOM PS3.3, C.8.9.4 *PET Image Module* (Units, DecayCorrection,
   DecayFactor, ImageIndex, ActualFrameDuration).
 <!-- --8<-- [end:references] -->

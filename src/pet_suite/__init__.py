@@ -5,7 +5,7 @@ Subpackages
 -----------
 pet_suite.core           — shared I/O, provenance, parallel voxel-wise fitting,
                             radionuclides and tracers, units
-pet_suite.io             — PET DICOM to NIfTI with a PET-BIDS sidecar
+pet_suite.io             — PET DICOM to NIfTI with a PET-BIDS sidecar; blood input
 pet_suite.preprocessing  — frame timing and averaging, decay correction,
                             motion correction, smoothing to a common resolution
 pet_suite.registration   — PET-to-MR coregistration, template registration,
@@ -13,11 +13,11 @@ pet_suite.registration   — PET-to-MR coregistration, template registration,
 pet_suite.pvc            — partial-volume correction (GTM, Müller-Gärtner, RBV,
                             iterative Yang)
 pet_suite.segmentation   — label images on the PET grid, reference regions
-pet_suite.quant          — quantification (SUV, SUVR, regional tables, z-scores)
+pet_suite.quant          — quantification (SUV, SUVR, regional tables, z-scores,
+                            kinetic modelling)
 pet_suite.qc             — QC overlays and HTML reports
 
-More subpackages (kinetic modelling, oncology)
-arrive in later releases; see PLAN.md.
+Oncology metrics arrive in a later release; see PLAN.md.
 
 Top-level convenience names
 ---------------------------
@@ -64,6 +64,17 @@ _EXPORTS: dict[str, list[str | tuple[str, str]]] = {
         "body_surface_area",
         "compute_suv",
         "lean_body_mass",
+    ],
+    "pet_suite.io.blood": [
+        "image_derived_input",
+        "read_blood",
+    ],
+    "pet_suite.quant.kinetic.tac": [
+        "regional_tacs",
+    ],
+    "pet_suite.quant.kinetic.fit": [
+        "kinetic_table",
+        "parametric_maps",
     ],
     "pet_suite.quant.static.suvr": [
         "compute_suvr",
