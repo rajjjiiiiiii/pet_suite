@@ -18,6 +18,9 @@ Subcommands
   warp     Apply a chain of transforms to an image
   labels2pet  Bring T1w-space labels or a template atlas onto the PET grid
   pvc      Partial-volume correction (GTM, Muller-Gartner, RBV, iterative Yang)
+  tacs     Regional time-activity curves from a dynamic image
+  kinetic  Fit a kinetic model to every region of a TAC table
+  parametric  Voxel-wise kinetic parameter maps
   run      Run a YAML pipeline over a cohort (see ``pet_suite.pipeline``)
 """
 
@@ -396,6 +399,72 @@ def _add_pvc(sub, parent):
     return p
 
 
+_KINETIC_METHODS = ["1tc", "2tc", "2tci", "patlak", "logan", "ma1",
+                    "logan_ref", "mrtm", "mrtm2", "srtm", "srtm2"]  # fmt: skip
+
+
+def _add_tacs(sub, parent):
+    p = sub.add_parser(
+        "tacs",
+        parents=[parent],
+        help="Regional time-activity curves from a dynamic image.",
+        description="Mean of every frame in each label (TSV, one row per frame).",
+    )
+    p.add_argument("input", help="4-D dynamic PET image with frame timing.")
+    p.add_argument("labels", help="Label image on the PET grid.")
+    p.add_argument("--label-table", help="dseg.tsv or FreeSurfer LUT naming the labels.")
+    p.add_argument("--desc", help="Optional desc- label for the table name.")
+    return p
+
+
+def _kinetic_common(p):
+    p.add_argument("--method", choices=_KINETIC_METHODS, required=True)
+    p.add_argument("--blood", nargs="+", help="PET-BIDS *_blood.tsv file(s) (plasma methods).")
+    p.add_argument("--t-star", type=float, help="Start of the linear phase, minutes.")
+    p.add_argument("--k2-ref", type=float, help="Reference efflux k2', 1/min (MRTM2, SRTM2).")
+    p.add_argument("--weights", choices=["duration", "uniform"], default="duration")
+
+
+def _add_kinetic(sub, parent):
+    p = sub.add_parser(
+        "kinetic",
+        parents=[parent],
+        help="Fit a kinetic model to every region of a TAC table.",
+        description=(
+            "Compartment models (1tc, 2tc, 2tci), graphical methods (patlak, logan, ma1) "
+            "with a plasma input, or reference-tissue methods (logan_ref, mrtm, mrtm2, "
+            "srtm, srtm2) with --reference.  Times in minutes, rates in 1/min."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  pet-suite kinetic sub-01_trc-X_tacs.tsv --method 2tc --blood sub-01_blood.tsv\n"
+            "  pet-suite kinetic tacs.tsv --method srtm --reference Left-Cerebellum-Cortex"
+        ),
+    )
+    p.add_argument("tacs", help="TAC table from `pet-suite tacs`.")
+    _kinetic_common(p)
+    p.add_argument("--reference", help="Reference region column (reference methods).")
+    p.add_argument("--regions", nargs="+", help="Columns to fit (default: all).")
+    p.add_argument("--fixed-vb", type=float, help="Fix the blood volume instead of fitting it.")
+    return p
+
+
+def _add_parametric(sub, parent):
+    p = sub.add_parser(
+        "parametric",
+        parents=[parent],
+        help="Voxel-wise kinetic parameter maps.",
+        description="patlak, logan, ma1 (with --blood) or logan_ref, mrtm, mrtm2, srtm, "
+        "srtm2 (with --reference-mask); one NIfTI map per parameter.",
+    )
+    p.add_argument("input", help="4-D decay-corrected dynamic PET image.")
+    _kinetic_common(p)
+    p.add_argument("--reference-mask", help="Reference region mask on the PET grid.")
+    p.add_argument("--mask", help="Voxels to fit (default: positive frame sum).")
+    return p
+
+
 def _add_run(sub):
     p = sub.add_parser(
         "run",
@@ -458,6 +527,9 @@ def build_parser() -> argparse.ArgumentParser:
     _add_warp(sub, parent)
     _add_labels2pet(sub, parent)
     _add_pvc(sub, parent)
+    _add_tacs(sub, parent)
+    _add_kinetic(sub, parent)
+    _add_parametric(sub, parent)
     _add_run(sub)
     return parser
 
@@ -725,6 +797,58 @@ def _run_pvc(args: argparse.Namespace) -> None:
     print(f"  output: {res['path']}")
 
 
+def _run_tacs(args: argparse.Namespace) -> None:
+    import importlib
+
+    tac = importlib.import_module("pet_suite.quant.kinetic.tac")
+    res = tac.regional_tacs(
+        args.input, args.labels, args.outdir, label_table=args.label_table, desc=args.desc
+    )
+    print(f"  {res['table'].shape[1] - 2} regions x {len(res['table'])} frames -> {res['path']}")
+
+
+def _run_kinetic(args: argparse.Namespace) -> None:
+    import importlib
+
+    fit = importlib.import_module("pet_suite.quant.kinetic.fit")
+    res = fit.kinetic_table(
+        args.tacs,
+        args.method,
+        args.outdir,
+        blood=args.blood,
+        reference_region=args.reference,
+        regions=args.regions,
+        t_star=args.t_star,
+        k2_ref=args.k2_ref,
+        fit_vb=args.fixed_vb is None,
+        vB=args.fixed_vb or 0.0,
+        weights=args.weights,
+    )
+    cols = [c for c in res["table"].columns if not c.endswith("_se") and c != "aic"]
+    print(res["table"][cols].to_string(index=False, float_format="%.4g"))
+    print(f"  output: {res['path']}")
+
+
+def _run_parametric(args: argparse.Namespace) -> None:
+    import importlib
+
+    fit = importlib.import_module("pet_suite.quant.kinetic.fit")
+    res = fit.parametric_maps(
+        args.input,
+        args.method,
+        args.outdir,
+        blood=args.blood,
+        reference_mask=args.reference_mask,
+        mask=args.mask,
+        t_star=args.t_star,
+        k2_ref=args.k2_ref,
+        weights=args.weights,
+    )
+    for key, arr in res["maps"].items():
+        _print_stats(key, arr)
+        print(f"  output: {res['paths'][key]}")
+
+
 def _run_pipeline(args: argparse.Namespace) -> None:
     import logging
 
@@ -767,6 +891,9 @@ _HANDLERS = {
     "warp": _run_warp,
     "labels2pet": _run_labels2pet,
     "pvc": _run_pvc,
+    "tacs": _run_tacs,
+    "kinetic": _run_kinetic,
+    "parametric": _run_parametric,
     "run": _run_pipeline,
 }
 

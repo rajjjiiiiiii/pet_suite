@@ -15,6 +15,28 @@ listed here.
 
 ## [Unreleased]
 
+Kinetic modelling.
+
+### Added
+- `pet_suite.io.blood`: `read_blood` reads PET-BIDS `*_blood.tsv` files
+  (several recordings combined, units from the sidecars, parent fraction
+  applied) into an input function; `image_derived_input` takes the mean of a
+  vessel mask per frame.
+- `pet_suite.quant.kinetic.tac.regional_tacs` (`pet-suite tacs`): mean of
+  every frame per label and merged region, as a TSV with frame timing.
+- `pet_suite.quant.kinetic.compartment`: 1TC, 2TC and irreversible 2TC fits
+  with a plasma input and blood volume; VT, Ki, standard errors, AIC.
+- `pet_suite.quant.kinetic.graphical`: Patlak, Logan, MA1, Logan reference,
+  MRTM and MRTM2, vectorised over voxels.
+- `pet_suite.quant.kinetic.reference`: SRTM (nonlinear and basis functions)
+  and SRTM2.
+- `pet_suite.quant.kinetic.fit`: `kinetic_table` (`pet-suite kinetic`) fits
+  one method to every region of a TAC table; `parametric_maps`
+  (`pet-suite parametric`) writes voxel-wise maps.
+- `pet_suite.quant.kinetic.models`: input functions, frame timing in minutes,
+  exact convolution with exponentials, frame averaging, Feng input.
+- `examples/06_kinetic_modelling.py`.
+
 ## [0.5.0] - 2026-12-07
 
 Partial-volume correction.
