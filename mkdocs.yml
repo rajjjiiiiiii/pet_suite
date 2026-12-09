@@ -75,5 +75,6 @@ nav:
       - Partial-volume correction: api/pvc.md
       - Segmentation: api/segmentation.md
       - Quantification: api/quant.md
+      - Oncology: api/oncology.md
       - Quality control: api/qc.md
   - Changelog: changelog.md

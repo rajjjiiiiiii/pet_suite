@@ -21,6 +21,9 @@ Subcommands
   tacs     Regional time-activity curves from a dynamic image
   kinetic  Fit a kinetic model to every region of a TAC table
   parametric  Voxel-wise kinetic parameter maps
+  lesions  Lesion segmentation and metrics (SUVmax/peak/mean, MTV, TLG)
+  percist  PERCIST 1.0 response between two SUL images
+  deauville  Deauville score against mediastinum and liver
   run      Run a YAML pipeline over a cohort (see ``pet_suite.pipeline``)
 """
 
@@ -465,6 +468,85 @@ def _add_parametric(sub, parent):
     return p
 
 
+def _add_lesions(sub, parent):
+    p = sub.add_parser(
+        "lesions",
+        parents=[parent],
+        help="Lesion segmentation and metrics on an SUV image.",
+        description=(
+            "Threshold segmentation (fixed SUV, % of SUVmax within VOIs, PERCIST or "
+            "liver-based), connected lesions, and per-lesion SUVmax, SUVmean, SUVpeak, "
+            "MTV and TLG with total MTV, TLG and Dmax."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  pet-suite lesions suv.nii.gz --method fixed --threshold 4 --exclude brain.nii.gz\n"
+            "  pet-suite lesions suv.nii.gz --method percent_max --threshold 41 --voi boxes.nii.gz\n"
+            "  pet-suite lesions sul.nii.gz --method percist --liver 60,80,45"
+        ),
+    )
+    p.add_argument("input", help="3-D SUV (or SUL) image.")
+    p.add_argument(
+        "--method", choices=["fixed", "percent_max", "percist", "liver"], default="fixed"
+    )
+    p.add_argument("--threshold", type=float, help="SUV, %% of SUVmax, or x liver mean.")
+    p.add_argument("--voi", help="Label image of volumes of interest (percent_max).")
+    p.add_argument("--liver", help="Liver mask, or sphere centre 'i,j,k' (voxel indices).")
+    p.add_argument("--liver-diameter-mm", type=float, default=30.0)
+    p.add_argument("--within", help="Search only within this mask.")
+    p.add_argument("--exclude", help="Mask of voxels that are never lesion.")
+    p.add_argument("--min-volume-ml", type=float, default=0.0)
+    p.add_argument("--connectivity", type=int, choices=[6, 18, 26], default=26)
+    p.add_argument("--no-qc", action="store_true", help="Skip the QC overlay PNG.")
+    return p
+
+
+def _add_percist(sub, parent):
+    p = sub.add_parser(
+        "percist",
+        parents=[parent],
+        help="PERCIST 1.0 response between two SUL images.",
+        description=(
+            "Liver reference, measurability threshold and hottest-lesion SULpeak at each "
+            "scan; CMR, PMR, SMD, PMD or NE.  Livers are masks or sphere centres 'i,j,k'."
+        ),
+    )
+    p.add_argument("baseline", help="Baseline SUL image.")
+    p.add_argument("followup", help="Follow-up SUL image.")
+    p.add_argument("--baseline-liver", required=True)
+    p.add_argument("--followup-liver", required=True)
+    p.add_argument("--liver-diameter-mm", type=float, default=30.0)
+    p.add_argument("--baseline-lesions", help="Lesion labels (default: PERCIST threshold).")
+    p.add_argument("--followup-lesions", help="Lesion labels (default: PERCIST threshold).")
+    p.add_argument("--followup-target", help="Region measured if no follow-up lesion is found.")
+    p.add_argument("--exclude-baseline", help="Mask of voxels never counted as lesion.")
+    p.add_argument("--exclude-followup", help="Mask of voxels never counted as lesion.")
+    p.add_argument("--new-lesions", action="store_true", help="New lesions at follow-up (PMD).")
+    p.add_argument("--min-volume-ml", type=float, default=0.0)
+    return p
+
+
+def _add_deauville(sub, parent):
+    p = sub.add_parser(
+        "deauville",
+        parents=[parent],
+        help="Deauville five-point score against mediastinum and liver.",
+        description="Semi-quantitative Deauville score per lesion and for the scan, with qPET.",
+    )
+    p.add_argument("input", help="3-D SUV image.")
+    p.add_argument("--lesions", required=True, help="Lesion label image.")
+    p.add_argument("--mediastinum", required=True, help="Blood-pool mask or sphere centre 'i,j,k'.")
+    p.add_argument("--liver", required=True, help="Liver mask or sphere centre 'i,j,k'.")
+    p.add_argument("--mediastinum-diameter-mm", type=float, default=10.0)
+    p.add_argument("--liver-diameter-mm", type=float, default=30.0)
+    p.add_argument("--lesion-statistic", choices=["max", "mean", "peak"], default="max")
+    p.add_argument("--reference-statistic", choices=["max", "mean", "peak"], default="mean")
+    p.add_argument("--factor", type=float, default=2.0, help="Score 5 above factor x liver.")
+    p.add_argument("--new-lesions", action="store_true")
+    return p
+
+
 def _add_run(sub):
     p = sub.add_parser(
         "run",
@@ -530,6 +612,9 @@ def build_parser() -> argparse.ArgumentParser:
     _add_tacs(sub, parent)
     _add_kinetic(sub, parent)
     _add_parametric(sub, parent)
+    _add_lesions(sub, parent)
+    _add_percist(sub, parent)
+    _add_deauville(sub, parent)
     _add_run(sub)
     return parser
 
@@ -849,6 +934,96 @@ def _run_parametric(args: argparse.Namespace) -> None:
         print(f"  output: {res['paths'][key]}")
 
 
+def _run_lesions(args: argparse.Namespace) -> None:
+    import importlib
+
+    seg = importlib.import_module("pet_suite.oncology.segmentation")
+    res = seg.segment_lesions(
+        args.input,
+        args.outdir,
+        method=args.method,
+        threshold=args.threshold,
+        voi=args.voi,
+        liver=args.liver,
+        liver_diameter_mm=args.liver_diameter_mm,
+        within=args.within,
+        exclude=args.exclude,
+        min_volume_ml=args.min_volume_ml,
+        connectivity=args.connectivity,
+        qc=not args.no_qc,
+    )
+    s = res["summary"]
+    cols = ["lesion", "volume_ml", "max", "mean", "peak", "TLG"]
+    print(res["table"][cols].head(20).to_string(index=False, float_format="%.3g"))
+    print(
+        f"  {s['n_lesions']} lesion(s); total MTV {s['total_volume_ml']:.2f} mL, "
+        f"TLG {s['total_TLG']:.2f}, Dmax {s['Dmax_mm']:.1f} mm"
+    )
+    print(f"  output: {res['path']}\n  table: {res['table_path']}")
+
+
+def _run_percist(args: argparse.Namespace) -> None:
+    import importlib
+
+    pc = importlib.import_module("pet_suite.oncology.percist")
+    res = pc.percist(
+        args.baseline,
+        args.followup,
+        args.outdir,
+        baseline_liver=args.baseline_liver,
+        followup_liver=args.followup_liver,
+        liver_diameter_mm=args.liver_diameter_mm,
+        baseline_lesions=args.baseline_lesions,
+        followup_lesions=args.followup_lesions,
+        followup_target=args.followup_target,
+        exclude_baseline=args.exclude_baseline,
+        exclude_followup=args.exclude_followup,
+        new_lesions=args.new_lesions,
+        min_volume_ml=args.min_volume_ml,
+    )
+    r = res["response"]
+    for name in ("baseline", "followup"):
+        sc = res[name]
+        print(
+            f"  {name:9s} SULpeak {sc['peak']:.2f}  liver {sc['liver_mean']:.2f} ± "
+            f"{sc['liver_sd']:.2f}  threshold {sc['threshold']:.2f}  lesions {sc['n_lesions']}"
+        )
+    print(
+        f"  PERCIST: {r['category']}  ({r['percent_change']:+.1f} %, {r['absolute_change']:+.2f} SUL)"
+    )
+    for w in r["warnings"]:
+        print(f"  warning: {w}")
+    print(f"  output: {res['path']}")
+
+
+def _run_deauville(args: argparse.Namespace) -> None:
+    import importlib
+
+    dv = importlib.import_module("pet_suite.oncology.deauville")
+    res = dv.deauville(
+        args.input,
+        args.outdir,
+        lesions=args.lesions,
+        mediastinum=args.mediastinum,
+        liver=args.liver,
+        mediastinum_diameter_mm=args.mediastinum_diameter_mm,
+        liver_diameter_mm=args.liver_diameter_mm,
+        lesion_statistic=args.lesion_statistic,
+        reference_statistic=args.reference_statistic,
+        factor=args.factor,
+        new_lesions=args.new_lesions,
+    )
+    print(res["table"].to_string(index=False, float_format="%.3g"))
+    stat = args.reference_statistic
+    print(
+        f"  mediastinum {res['mediastinum'][stat]:.2f}, liver {res['liver'][stat]:.2f} ({stat}); "
+        f"Deauville score {res['score']}"
+    )
+    for w in res["warnings"]:
+        print(f"  warning: {w}")
+    print(f"  output: {res['path']}")
+
+
 def _run_pipeline(args: argparse.Namespace) -> None:
     import logging
 
@@ -894,6 +1069,9 @@ _HANDLERS = {
     "tacs": _run_tacs,
     "kinetic": _run_kinetic,
     "parametric": _run_parametric,
+    "lesions": _run_lesions,
+    "percist": _run_percist,
+    "deauville": _run_deauville,
     "run": _run_pipeline,
 }
 
