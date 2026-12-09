@@ -236,6 +236,7 @@ SELF_CONTAINED = [
     "03_suvr_regions_zscores.py",
     "04_motion_registration.py",
     "05_partial_volume_correction.py",
+    "06_kinetic_modelling.py",
 ]
 
 

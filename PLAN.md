@@ -68,9 +68,9 @@ pet_suite/
     static/        suv (SUV, SUL, SUVbw/lbm/bsa), suvr (reference regions),
                    centiloid, centaur, zscore (vs normal database)
     kinetic/       compartment (1TC, 2TC, irreversible 2TC), graphical
-                   (Patlak, Logan, MA1), reference_tissue (SRTM, SRTM2,
-                   MRTM/MRTM2, Logan-ref), input (image-derived input
-                   function, plasma/metabolite correction)
+                   (Patlak, Logan, MA1, MRTM/MRTM2, Logan-ref),
+                   reference (SRTM, SRTM2), tac (regional TACs), fit
+                   (tables, parametric maps); input in io/blood
     tau_amyloid/   staging (Braak ROIs, amyloid/tau positivity, ATN)
   oncology/        lesion segmentation (fixed/% SUVmax threshold), MTV, TLG,
                    PERCIST, Deauville
@@ -144,7 +144,7 @@ changed, then a release-notes PR and a `vX.Y.Z` tag.
 
 ## 6. Status
 
-Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 done (v0.3.0): labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR). Phase 3 done (v0.4.0): motion correction, smoothing to a common resolution, PET-to-T1w coregistration, template registration, labels and atlases onto the PET grid. Phase 4 done (v0.5.0): GTM, Müller-Gärtner, RBV and iterative Yang on label images with a Gaussian PSF; Richardson-Lucy deconvolution and dynamic GTM deferred. Next: phase 5, kinetic modelling.
+Phase 0 done (v0.1.0). Phase 1 done (v0.2.0). Phase 2 done (v0.3.0): labels on the PET grid, SUVR, regional tables, z-scores, QC overlays and reports (no Centiloid/CenTauR). Phase 3 done (v0.4.0): motion correction, smoothing to a common resolution, PET-to-T1w coregistration, template registration, labels and atlases onto the PET grid. Phase 4 done (v0.5.0): GTM, Müller-Gärtner, RBV and iterative Yang on label images with a Gaussian PSF; Richardson-Lucy deconvolution and dynamic GTM deferred. Phase 5 (v0.6.0, in review): PET-BIDS blood input and a basic image-derived input; regional TACs; 1TC/2TC/2TCi fits; Patlak, Logan, MA1, Logan reference, MRTM, MRTM2; SRTM and SRTM2 (basis functions); parametric maps for the linear and basis methods. Deferred: input delay/dispersion fitting, metabolite and plasma/blood models, IDIF partial-volume correction, voxel-wise compartment maps, spectral analysis. Next: phase 6, oncology.
 
 Phase 0 was: scaffold the repo by copying mri_suite's tooling and core, renaming,
 and getting `uv sync --locked --extra dev && uv run pytest` and
