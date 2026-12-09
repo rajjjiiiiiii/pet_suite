@@ -15,7 +15,10 @@ and HTML reports.  It corrects inter-frame motion, smooths to a common
 resolution, coregisters PET to the subject's MRI and registers to templates,
 so FreeSurfer labels and atlases can be brought onto the PET grid, and
 corrects partial-volume effects (GTM, Müller-Gärtner, RBV, iterative Yang).
-Kinetic modelling and oncology metrics follow; see [PLAN.md](PLAN.md).
+It fits kinetic models to dynamic scans (compartment models, Patlak, Logan,
+MA1, SRTM, MRTM; regional tables and parametric maps), and measures lesions
+on SUV images (threshold segmentation, SUVmax/peak/mean, MTV, TLG, Dmax) with
+PERCIST response and Deauville scores.  Planned work: [PLAN.md](PLAN.md).
 Managed with [uv](https://docs.astral.sh/uv/) for reproducible environments.
 
 Documentation: [rajjjiiiiiii.github.io/pet_suite](https://rajjjiiiiiii.github.io/pet_suite/).
@@ -100,6 +103,8 @@ pet_suite/
     static/        suv (SUVbw, SUL, SUVbsa), suvr, regional (tables), zscore
     kinetic/       models, compartment (1TC, 2TC), graphical (Patlak, Logan, MA1,
                    MRTM), reference (SRTM, SRTM2), tac (regional TACs), fit (files)
+  oncology/        segmentation (lesion thresholds), metrics (SUVpeak, MTV, TLG, Dmax),
+                   reference (liver, blood pool), percist, deauville
   qc/              overlay (PNG outlines), report (self-contained HTML)
 ```
 
@@ -130,6 +135,10 @@ pet_suite/
 | `quant.kinetic.compartment` | `fit_compartment`: 1TC, 2TC, irreversible 2TC with blood volume |
 | `quant.kinetic.graphical` | Patlak, Logan, MA1, Logan reference, MRTM, MRTM2 (vectorised) |
 | `quant.kinetic.reference` | SRTM (nonlinear, basis functions), SRTM2 |
+| `oncology.segmentation` | `segment_lesions`: fixed SUV, % SUVmax in VOIs, PERCIST or liver-based thresholds; connected lesions |
+| `oncology.metrics` | `lesion_table`: SUVmax, SUVmean, SUVpeak (1 mL sphere), MTV, TLG per lesion; total MTV/TLG, Dmax |
+| `oncology.percist` | `percist`: PERCIST 1.0 response (CMR, PMR, SMD, PMD) with liver and uptake-time checks |
+| `oncology.deauville` | `deauville`: semi-quantitative Deauville score per lesion and scan, qPET |
 | `qc.overlay`, `qc.report` | Mask outlines over PET slices (PNG); self-contained HTML reports |
 
 Top-level names load lazily: `from pet_suite import average_frames` works, and
@@ -137,7 +146,8 @@ Top-level names load lazily: `from pet_suite import average_frames` works, and
 
 **Command line:** `pet-suite dicom`, `frames`, `decay`, `suv`, `suvr`,
 `regions`, `motion`, `smooth`, `coreg`, `template`, `warp`, `labels2pet`,
-`pvc`, `tacs`, `kinetic`, `parametric` and `run`;
+`pvc`, `tacs`, `kinetic`, `parametric`, `lesions`, `percist`, `deauville`
+and `run`;
 `pet-suite <subcommand> --help` for each.  A typical static scan:
 
 ```bash
@@ -470,6 +480,53 @@ activity-concentration units (Bq/mL, kBq/cc …); SUV images cannot be used.
 Reference methods need no units.  Images marked not decay corrected are
 refused.
 
+### Oncology
+
+`pet_suite.oncology` works on static SUV images (SUL for PERCIST), as written
+by `pet-suite suv`.
+
+```bash
+pet-suite lesions sub-01_desc-SUL_pet.nii.gz --method fixed --threshold 4 --exclude brain_bladder.nii.gz --outdir out
+pet-suite lesions sub-01_desc-SUL_pet.nii.gz --method percent_max --threshold 41 --voi boxes.nii.gz --outdir out
+pet-suite percist ses-1_desc-SUL_pet.nii.gz ses-2_desc-SUL_pet.nii.gz --baseline-liver 60,80,45 --followup-liver 61,79,45
+pet-suite deauville ses-2_desc-SUVbw_pet.nii.gz --lesions out/..._dseg.nii.gz --mediastinum 70,90,60 --liver 60,80,45
+```
+
+- **Segmentation** (`segment_lesions`): voxels above a fixed SUV (2.5, 4.0),
+  above a percentage of SUVmax within a volume of interest per lesion
+  (41 %, keeping the connected part with the maximum), above the PERCIST
+  threshold 1.5 × liver mean + 2 SD, or above a multiple of liver mean.
+  Connected voxels (26-connectivity by default) are one lesion; lesions
+  below `min_volume_ml` are dropped; an `exclude` mask removes organs with
+  physiological uptake (brain, bladder, kidneys …), best with a margin since
+  their blurred edges are hot too.  Lesion 1 has the highest SUVmax.  Writes
+  a label image (`…_desc-lesions_dseg.nii.gz`), the lesion table and a QC
+  overlay.
+- **Metrics** (`lesion_table`): per lesion volume (MTV, mL), SUVmax, SUVmean,
+  SD, SUVpeak, TLG (SUVmean × MTV), location of the maximum and centroid (scanner
+  coordinates, mm); per scan the number of lesions, total MTV, total TLG and
+  Dmax (largest centroid distance).  SUVpeak is the highest mean in a 1 mL
+  sphere (12.4 mm) centred on a lesion voxel, with partial-voxel weights;
+  excluded and NaN voxels do not count.
+- **Reference regions**: masks, or spheres from a centre in voxel indices
+  (`"i,j,k"`): 30 mm in the right liver lobe (PERCIST), 10 mm in the
+  mediastinal blood pool.
+- **PERCIST 1.0** (`percist`): SULpeak of the hottest lesion at each scan
+  (lesions found at the PERCIST threshold unless given); CMR when the
+  follow-up SULpeak is ≤ liver mean, PMR / PMD for a change of ≥ 30 % and
+  ≥ 0.8 SUL, SMD otherwise, NE when the baseline is not measurable; new
+  lesions (a reader's call) make PMD.  Warns when liver mean differs by more
+  than 20 % or 0.3 SUL, uptake times by more than 15 min, or an image is not
+  SUL.
+- **Deauville** (`deauville`): lesion SUVmax against the mean of the
+  mediastinal blood pool and liver: 2 ≤ mediastinum, 3 ≤ liver, 4 ≤ 2 × liver,
+  5 above (the factor and the statistics are options); 1 with no lesion.
+  qPET (lesion SUVpeak / liver mean) is reported alongside.
+
+Threshold segmentation includes everything above the threshold, and both
+response scores simplify visual criteria: check the QC images, and read the
+scans.
+
 ### Label images and reference regions
 
 Measurements happen on the PET grid.  A label image (FreeSurfer `aseg`, an
@@ -655,6 +712,11 @@ Exact versions are pinned in `uv.lock`.
 - Partial-volume correction works on the PET grid with a stationary Gaussian
   PSF and 3-D images; no higher-resolution label grid, no spatially varying
   PSF, no Richardson-Lucy deconvolution, no dynamic (4-D) GTM yet.
+- Oncology: threshold segmentation only (no gradient-based, region-growing
+  or learned segmentation); lesions are not matched between scans; PERCIST
+  uses the single hottest lesion (no five-lesion sum or TLG response);
+  Deauville "X" and the visual checks (blood pool for CMR) are left to the
+  reader.
 - No Centiloid or CenTauR conversion.
 - QC slices follow the voxel grid; oblique images are not reoriented.
 - DICOM: enhanced multi-frame PET objects and unevenly spaced slices are not
@@ -734,6 +796,23 @@ Exact versions are pinned in `uv.lock`.
 - Wu Y., Carson R.E. *Noise reduction in the simplified reference tissue model
   for neuroreceptor functional imaging.* J Cereb Blood Flow Metab 22(12),
   1440–1452 (2002).
+- Wahl R.L., Jacene H., Kasamon Y., Lodge M.A. *From RECIST to PERCIST:
+  evolving considerations for PET response criteria in solid tumors.* J Nucl
+  Med 50(Suppl 1), 122S–150S (2009).
+- O J.H., Lodge M.A., Wahl R.L. *Practical PERCIST: a simplified guide to PET
+  response criteria in solid tumors 1.0.* Radiology 280(2), 576–584 (2016).
+- Barrington S.F. et al. *Role of imaging in the staging and response
+  assessment of lymphoma: consensus of the International Conference on
+  Malignant Lymphomas Imaging Working Group.* J Clin Oncol 32(27), 3048–3058
+  (2014).
+- Hasenclever D. et al. *qPET — a quantitative extension of the Deauville
+  scale to assess response in interim FDG-PET scans in lymphoma.* Eur J Nucl
+  Med Mol Imaging 41, 1301–1308 (2014).
+- Barrington S.F. et al. *Automated segmentation of baseline metabolic total
+  tumor burden in diffuse large B-cell lymphoma: which method is most
+  successful?* J Nucl Med 62(3), 332–337 (2021).
+- Cottereau A.-S. et al. *18F-FDG PET dissemination features in diffuse large
+  B-cell lymphoma are predictive of outcome.* J Nucl Med 61(1), 40–45 (2020).
 - DICOM PS3.3, C.8.9.4 *PET Image Module* (Units, DecayCorrection,
   DecayFactor, ImageIndex, ActualFrameDuration).
 <!-- --8<-- [end:references] -->

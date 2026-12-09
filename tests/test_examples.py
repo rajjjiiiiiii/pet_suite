@@ -237,6 +237,7 @@ SELF_CONTAINED = [
     "04_motion_registration.py",
     "05_partial_volume_correction.py",
     "06_kinetic_modelling.py",
+    "07_oncology.py",
 ]
 
 
