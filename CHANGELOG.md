@@ -15,6 +15,25 @@ listed here.
 
 ## [Unreleased]
 
+Oncology.
+
+### Added
+- `pet_suite.oncology.segmentation.segment_lesions` (`pet-suite lesions`):
+  threshold lesion segmentation on SUV images (fixed SUV, % of SUVmax within
+  volumes of interest, PERCIST threshold, multiple of liver mean), connected
+  lesions numbered by SUVmax, minimum volume, exclusion mask; label image,
+  lesion table and QC overlay.
+- `pet_suite.oncology.metrics`: `lesion_table` / `lesion_stats` with
+  SUVmax, SUVmean, SUVpeak (1 mL sphere with partial-voxel weights), MTV,
+  TLG, location and centroid per lesion, and total MTV, TLG and Dmax.
+- `pet_suite.oncology.reference`: liver and blood-pool reference regions
+  from masks or spheres.
+- `pet_suite.oncology.percist.percist` (`pet-suite percist`): PERCIST 1.0
+  response with liver, uptake-time and normalisation checks.
+- `pet_suite.oncology.deauville.deauville` (`pet-suite deauville`):
+  semi-quantitative Deauville five-point score per lesion and scan, qPET.
+- `examples/07_oncology.py`.
+
 ## [0.6.0] - 2026-12-09
 
 Kinetic modelling.
