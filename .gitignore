@@ -37,8 +37,9 @@ data/
 *.tmp
 .env
 
-# Local, per-machine tool settings
-.claude/settings.local.json
+# Local, per-machine tool settings (editor / assistant configuration)
+.claude/
+CLAUDE.md
 
 # Test / coverage artefacts
 .pytest_cache/
