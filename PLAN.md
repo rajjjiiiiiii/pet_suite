@@ -20,7 +20,6 @@ GAAIN methods if and when needed, and the two may be reconciled later.
 | `.gitignore`, `.pre-commit-config.yaml` (no NIfTI/DICOM, ruff, nbstripout) | same | add `*.v` (ECAT), `*.hdr/*.img`, `*.mnc` to the data block |
 | `.github/workflows/ci.yml` (lint, test matrix 3.12/3.13 × ubuntu/macos, mkdocs --strict, build, tag-version check, Pages deploy) | same | `mri_suite` → `pet_suite` |
 | `mkdocs.yml`, `docs/{index,install,changelog}.md`, `docs/guide/*` | same skeleton | PET nav (see §3) |
-| `.claude/launch.json` (docs server) | same | different port (8766) |
 | `LICENSE` (BSD-3), README "research use only" snippet, CHANGELOG (Keep a Changelog + SemVer rules) | same | start at 0.1.0 |
 | `src/<pkg>/_version.py`, lazy `__init__` with `_EXPORTS` (PEP 562) | same | |
 | `core/io.py` (geometry-preserving load/save + JSON sidecar), `core/provenance.py`, `core/parallel.py`, `core/fitting.py` | same | provenance `Software: pet-suite`; sidecar adds PET-BIDS fields |
