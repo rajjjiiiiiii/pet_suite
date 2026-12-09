@@ -15,6 +15,8 @@ listed here.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-09
+
 Kinetic modelling.
 
 ### Added
@@ -164,7 +166,8 @@ First release: the project scaffold and frame handling.
   of the frames inside a time window; `pet-suite frames` on the command line.
 - `examples/01_frame_averaging.py` and `examples/pipeline.yaml`.
 
-[Unreleased]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/rajjjiiiiiii/pet_suite/compare/v0.2.0...v0.3.0
